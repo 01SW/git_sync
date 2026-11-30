@@ -115,8 +115,16 @@ async function prepareSshKeyAuth(
     }
     await ensureFile(knownHostsPath);
 
+    // Admin-controlled extra SSH options (e.g. "-F /dev/null" for hosts with a
+    // broken system ssh_config, or a ProxyJump). Space separated, trusted input.
+    const extraSshOptions = (process.env.GIT_SYNC_SSH_EXTRA_OPTIONS ?? '')
+      .trim()
+      .split(/\s+/)
+      .filter((part) => part.length > 0);
+
     const sshParts = [
       'ssh',
+      ...extraSshOptions,
       '-i',
       quoteForSshCommand(keyPath),
       '-o',

@@ -11,3 +11,11 @@ test/tmp/
 .pnpm-store/
 
 .tmp-docker/
+
+# real-environment test artifacts (two Gitea instances)
+test/real/gitea/data/
+test/real/gitea/work/
+test/real/gitea/seed/
+test/real/gitea/state.env
+test/real/gitea/mails.jsonl
+test/real/gitea/*.log

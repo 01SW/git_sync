@@ -19,7 +19,8 @@
 - **单管理员登录**：首次访问设置密码；会话 Cookie + CSRF 防护 + 登录限流。
 - **容器化部署**：Docker Compose 一条命令启动，数据单一卷持久化；也支持本地开发模式。
 
-> 架构、同步算法与数据模型详见 [docs/DESIGN.md](docs/DESIGN.md)；HTTP API 契约见 [docs/API.md](docs/API.md)。
+> 架构、同步算法与数据模型详见 [docs/DESIGN.md](docs/DESIGN.md)；HTTP API 契约见 [docs/API.md](docs/API.md)；
+> 多轮核验与真实 Gitea 双实例测试结果见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
 ## 界面预览
 
@@ -89,6 +90,7 @@ ADMIN_PASSWORD=your-password DATA_DIR=./data pnpm start   # 访问 http://127.0.
 | `COOKIE_SECURE` | `false` | 反向代理 HTTPS 后设为 `true` |
 | `TRUST_PROXY` | `false` | 位于可信反代后设为 `true`（正确取客户端 IP） |
 | `SCHEDULER_TICK_MS` | `5000` | 调度扫描间隔（毫秒） |
+| `GIT_SYNC_SSH_EXTRA_OPTIONS` | 空 | 追加到引擎 ssh 命令的额外参数（空格分隔），如 `-F /dev/null` 或 `-o ProxyJump=...` |
 | `LOG_LEVEL` | `info` | 日志级别 |
 | `TZ` | `Asia/Shanghai` | 时区（邮件与界面时间展示） |
 
@@ -168,6 +170,7 @@ $DATA_DIR/
 | `pnpm test` | 单元测试（存储层、安全、git 引擎、API） |
 | `pnpm e2e` | 端到端验证：真实 git 仓库同步/合并/冲突/邮件 + HTTP API（需先 `pnpm build`） |
 | `pnpm demo:seed` | 向已启动的服务写入演示数据（真实 git 仓库 + 成功/失败/冲突/备份四类同步项），便于界面走查 |
+| `pnpm test:real` | 真实环境测试：Docker 启动两个独立 Gitea 实例 + 本地 SMTP，覆盖 HTTPS Token / SSH 密钥 / 全分支 / 合并 / 冲突 / 备份 / 邮件告警（需 Docker） |
 
 ## 目录结构
 

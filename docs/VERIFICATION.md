@@ -1,22 +1,24 @@
 # 核验报告（多轮对抗式验证）
 
 本文件记录对 git-sync 的整体逻辑所做的多轮核验：从静态审查、单元/接口测试、真实进程端到端、
-依赖安全审计到容器与浏览器渲染，并列出发现的问题与修复。核验日期：2026-11-30。
+依赖安全审计到容器与浏览器渲染，并列出发现的问题与修复。核验日期：2026-11-30（含真实 Gitea 双实例环境测试）。
 
 ## 1. 核验方法与结论
 
 | 轮次 | 方法 | 结果 |
 | --- | --- | --- |
-| 单元 / 接口 | `pnpm test`（vitest，29 文件） | **206 / 206 通过** |
+| 单元 / 接口 | `pnpm test`（vitest，31 文件） | **210 / 210 通过** |
 | 真实端到端 | `pnpm e2e`（真实 server 进程 + 本地 git 仓库 + 本地 SMTP，SIGKILL/重启、双实例） | **37 / 37 通过**（约 21s，连续 3 次稳定） |
+| 真实 Gitea 环境 | `pnpm test:real`（Docker 两个独立 Gitea + 本地 SMTP + 真实 HTTPS Token/SSH） | **22 / 22 通过**（见第 6 节） |
 | 类型 / 构建 | `pnpm typecheck`、`pnpm build` | 0 错误 |
 | 依赖安全 | `pnpm audit`（含 dev）、`pnpm audit --prod` | **均无已知漏洞** |
 | 容器 | `docker compose up` / `docker run` | healthy，登录/静态/SPA/接口正常，容器内可生成 SSH 密钥 |
 | 浏览器渲染 | Firefox（真实会话走查 + headless + CSP 头存在） | 页面正常渲染，CSP 未阻断资源 |
 | 代码审查 | 引擎/队列/调度/认证/凭据/前端逐模块审查 + 三方对抗测试 | 见下方问题清单 |
 
-测试分布：`test/git` 13 文件 72 用例、`test/api` 13 文件 115 用例、`test/db`+`test/security` 3 文件 19 用例；
-`test/e2e` 37 个真实场景（同步、合并、冲突、备份、告警、恢复、重启、并发、安全）。
+测试分布：`test/git` 14 文件 74 用例、`test/api` 13 文件 115 用例、`test/db`+`test/security` 3 文件 19 用例；
+`test/e2e` 37 个真实场景（同步、合并、冲突、备份、告警、恢复、重启、并发、安全）；
+`test/real/gitea` 22 个真实双实例断言（HTTPS Token、SSH 密钥、全分支、标签、合并、冲突、备份、邮件、脱敏、恢复）。
 
 ## 2. 发现并修复的问题
 
@@ -91,7 +93,27 @@ pnpm audit         # 依赖安全
 docker compose up -d --build && curl -fsS localhost:8080/api/health
 ```
 
-## 5. 残余风险（未完全消除）
+## 5. 真实 Gitea 双实例测试（2026-11-30）
+
+用 Docker 启动两个互相独立的 Gitea（不同端口/卷/SQLite），创建私有仓库，以编译后的本服务执行真实同步：
+
+- **HTTPS Token 认证**：两个实例各建 admin + scoped API Token，分别作为源/目标凭据；
+- **全部分支**：main、dev、release/1.0 以及中文分支 `功能/测试` 4 个分支全部同步，commit 逐一对齐；
+- **标签**：annotated `v1.0.0` 与 lightweight `v1.0.1-light` 对象一致；
+- **增量**：运行期间在源端新建 `feature/real-test`，下一轮自动同步；
+- **分叉合并**：目标直推 + 源新提交 → 自动生成双父合并提交推送到目标，双方文件均存在；
+- **镜像备份**：目标留空时本地 mirror refs 与源完全一致（7/7 refs）；
+- **SSH 密钥**：服务端生成 ed25519 密钥，公钥添加到两个 Gitea 用户，SSH 双向 fetch+push 成功；
+- **冲突**：双方修改 `docs/guide.md` → `conflict` + 冲突文件列表 + 目标零改动 + 告警邮件；
+- **失败告警**：错误 token → `failed` + 失败邮件；
+- **脱敏**：运行日志与邮件不含 token 明文；
+- **恢复闭环**：人工合并解决冲突后再次同步 → success + 恢复邮件。
+
+结果：**22/22 通过**（`bash test/real/gitea/run.sh` 可复现，产物 mail/server 日志见脚本输出）。
+期间发现本机 `/etc/ssh/ssh_config.d` 权限异常会让 ssh 直接拒绝启动，因此新增受支持的
+`GIT_SYNC_SSH_EXTRA_OPTIONS`（追加额外 ssh 参数，如 `-F /dev/null`）并在真实测试中使用。
+
+## 6. 残余风险（未完全消除）
 
 - 真实 SSH 远端、真实 SMTP TLS/AUTH、GitHub/GitLab 私有仓库未联网实测（凭据链路用本地 smart HTTP +
   askpass 覆盖，SSH 密钥材料化用单元测试覆盖）。

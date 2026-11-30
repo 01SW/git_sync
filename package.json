@@ -19,7 +19,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "tsx test/e2e/e2e.ts",
-    "demo:seed": "tsx test/ui-demo/seed.ts"
+    "demo:seed": "tsx test/ui-demo/seed.ts",
+    "test:real": "bash test/real/gitea/run.sh"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",

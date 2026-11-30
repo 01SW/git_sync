@@ -1,0 +1,13 @@
+node_modules/
+dist/
+data/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+test/tmp/
+.pnpm-store/
+
+.tmp-docker/

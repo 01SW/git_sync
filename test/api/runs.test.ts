@@ -1,0 +1,190 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ItemDto, RunDto, RunStatus } from '../../src/shared/types.js';
+import {
+  authHeaders,
+  createSession,
+  createTestHarness,
+  TEST_PASSWORD,
+  type TestHarness,
+} from './helpers.js';
+
+const DETAIL = {
+  mode: 'sync',
+  sourceChanged: true,
+  branches: [{ branch: 'main', action: 'fast_forward', sourceSha: 'abc1234' }],
+  tags: { pushed: 0, total: 0 },
+  conflicts: [],
+};
+
+describe('运行记录 API', () => {
+  let h: TestHarness;
+  let cookie: string;
+  let item: ItemDto;
+
+  beforeEach(async () => {
+    h = await createTestHarness({ adminPassword: TEST_PASSWORD });
+    cookie = await createSession(h);
+    const created = await h.app.inject({
+      method: 'POST',
+      url: '/api/items',
+      headers: authHeaders(cookie),
+      payload: {
+        name: 'blog-sync',
+        sourceUrl: 'git@github.com:me/blog.git',
+        targetUrl: null,
+        branches: '*',
+        syncTags: true,
+        intervalSeconds: 300,
+        enabled: true,
+        alertEmails: null,
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    item = (created.json() as { item: ItemDto }).item;
+  });
+
+  afterEach(async () => {
+    await h.cleanup();
+  });
+
+  function seedRun(
+    status: RunStatus,
+    options: { startedAt: string; summary?: string; log?: string; itemId?: number },
+  ): number {
+    const run = h.ctx.stores.runs.create({
+      itemId: options.itemId ?? item.id,
+      trigger: 'schedule',
+      startedAt: options.startedAt,
+    });
+    if (status === 'running') return run.id;
+    h.ctx.stores.runs.finish(run.id, {
+      status,
+      finishedAt: options.startedAt,
+      durationMs: 1234,
+      summary: options.summary ?? `运行 ${status}`,
+      error: status === 'failed' ? '推送失败' : null,
+      detailJson: JSON.stringify(DETAIL),
+      log: options.log ?? `全部 git 输出（${status}）`,
+      alertSent: false,
+    });
+    return run.id;
+  }
+
+  function iso(minutesAgo: number): string {
+    return new Date(Date.now() - minutesAgo * 60_000).toISOString();
+  }
+
+  it('列表按开始时间倒序、不含 log、支持筛选与分页', async () => {
+    const olderSuccess = seedRun('success', { startedAt: iso(30), summary: '较早的成功' });
+    const newerFailed = seedRun('failed', { startedAt: iso(10), summary: '较新的失败' });
+    const running = seedRun('running', { startedAt: iso(1) });
+
+    const list = await h.app.inject({ method: 'GET', url: '/api/runs', headers: authHeaders(cookie) });
+    expect(list.statusCode).toBe(200);
+    const body = list.json() as { total: number; limit: number; offset: number; runs: RunDto[] };
+    expect(body.total).toBe(3);
+    expect(body.limit).toBe(50);
+    expect(body.offset).toBe(0);
+    expect(body.runs.map((run) => run.id)).toEqual([running, newerFailed, olderSuccess]);
+    for (const run of body.runs) {
+      expect('log' in run).toBe(false);
+    }
+
+    const byItem = await h.app.inject({
+      method: 'GET',
+      url: `/api/runs?itemId=${item.id}`,
+      headers: authHeaders(cookie),
+    });
+    expect((byItem.json() as { total: number }).total).toBe(3);
+
+    const byStatus = await h.app.inject({
+      method: 'GET',
+      url: '/api/runs?status=success',
+      headers: authHeaders(cookie),
+    });
+    const statusBody = byStatus.json() as { total: number; runs: RunDto[] };
+    expect(statusBody.total).toBe(1);
+    expect(statusBody.runs[0]!.id).toBe(olderSuccess);
+
+    const page = await h.app.inject({
+      method: 'GET',
+      url: '/api/runs?limit=1&offset=1',
+      headers: authHeaders(cookie),
+    });
+    const pageBody = page.json() as { total: number; limit: number; offset: number; runs: RunDto[] };
+    expect(pageBody.total).toBe(3);
+    expect(pageBody.limit).toBe(1);
+    expect(pageBody.offset).toBe(1);
+    expect(pageBody.runs).toHaveLength(1);
+    expect(pageBody.runs[0]!.id).toBe(newerFailed);
+  });
+
+  it('无效查询参数返回 400', async () => {
+    const response = await h.app.inject({
+      method: 'GET',
+      url: '/api/runs?status=weird&limit=999',
+      headers: authHeaders(cookie),
+    });
+    expect(response.statusCode).toBe(400);
+    expect((response.json() as { error: string }).error).toBe('validation_error');
+  });
+
+  it('详情包含 log 与解析后的 detail', async () => {
+    const runId = seedRun('success', { startedAt: iso(5), log: 'git fetch origin\nAlready up to date.' });
+    const response = await h.app.inject({
+      method: 'GET',
+      url: `/api/runs/${runId}`,
+      headers: authHeaders(cookie),
+    });
+    expect(response.statusCode).toBe(200);
+    const run = (response.json() as { run: RunDto }).run;
+    expect(run.id).toBe(runId);
+    expect(run.itemName).toBe('blog-sync');
+    expect(run.log).toContain('Already up to date.');
+    expect(run.detail?.mode).toBe('sync');
+    expect(run.detail?.branches[0]?.branch).toBe('main');
+
+    const missing = await h.app.inject({
+      method: 'GET',
+      url: '/api/runs/99999',
+      headers: authHeaders(cookie),
+    });
+    expect(missing.statusCode).toBe(404);
+  });
+
+  it('同步项运行记录列表带分页字段且不含 log', async () => {
+    seedRun('success', { startedAt: iso(20) });
+    seedRun('failed', { startedAt: iso(10) });
+
+    const response = await h.app.inject({
+      method: 'GET',
+      url: `/api/items/${item.id}/runs?limit=1&offset=0`,
+      headers: authHeaders(cookie),
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as { total: number; limit: number; offset: number; runs: RunDto[] };
+    expect(body.total).toBe(2);
+    expect(body.limit).toBe(1);
+    expect(body.offset).toBe(0);
+    expect(body.runs).toHaveLength(1);
+    expect('log' in body.runs[0]!).toBe(false);
+
+    const missing = await h.app.inject({
+      method: 'GET',
+      url: '/api/items/99999/runs',
+      headers: authHeaders(cookie),
+    });
+    expect(missing.statusCode).toBe(404);
+  });
+
+  it('删除同步项级联删除运行记录', async () => {
+    const runId = seedRun('success', { startedAt: iso(3) });
+    const deletion = await h.app.inject({
+      method: 'DELETE',
+      url: `/api/items/${item.id}`,
+      headers: authHeaders(cookie),
+    });
+    expect(deletion.statusCode).toBe(200);
+    expect(h.ctx.stores.runs.get(runId)).toBeNull();
+  });
+});

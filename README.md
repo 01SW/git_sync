@@ -1,0 +1,203 @@
+# Git Sync · Git 仓库同步中心
+
+自托管的 Git 远程仓库同步服务：在 Web 界面添加同步项，按固定间隔检查源仓库是否有新提交，
+有则拉取并推送到目标仓库；目标仓库留空时把源仓库完整镜像备份到本地；拉取失败、推送失败、
+合并冲突时通过邮件告警。
+
+## 功能特性
+
+- **Web 管理界面**：同步项增删改查、运行记录与完整 git 日志、凭据管理、SMTP 与系统设置。
+- **定时轮询**：每个同步项独立间隔（最小 10 秒），服务启动后自动补跑过期任务。
+- **同步模式**：源 → 目标。目标没有的分支自动创建；目标落后则快进推送；目标与源分叉时自动
+  生成合并提交再推送；合并冲突时安全中止（不改动双方仓库）并告警。
+- **备份模式**：不填目标地址即把源仓库完整镜像（所有分支、标签）到本地数据目录，可随时克隆恢复。
+- **所有分支与标签**：默认同步源仓库的全部分支（新增分支也会在下一轮自动同步），也可用
+  `main,dev,release/*` 精确指定；源标签同步到目标。
+- **凭据管理**：SSH 私钥（粘贴或**在 Web 内直接生成** ed25519/RSA 密钥对，复制公钥到远端 Deploy Keys）
+  或 HTTPS 用户名 + Token/密码；私钥加密存储、界面不回显；同步项表单里可直接新建并选中凭据。
+- **邮件告警**：拉取/推送失败、合并冲突自动发信；带冷却（默认 30 分钟）与「已恢复」通知。
+- **单管理员登录**：首次访问设置密码；会话 Cookie + CSRF 防护 + 登录限流。
+- **容器化部署**：Docker Compose 一条命令启动，数据单一卷持久化；也支持本地开发模式。
+
+> 架构、同步算法与数据模型详见 [docs/DESIGN.md](docs/DESIGN.md)；HTTP API 契约见 [docs/API.md](docs/API.md)。
+
+## 界面预览
+
+| 仪表盘 | 运行记录与 git 日志 |
+| --- | --- |
+| ![仪表盘](docs/screenshots/dashboard.png) | ![运行记录](docs/screenshots/runs-log.png) |
+
+| 同步项配置（所有分支 / 内联新建凭据） | 同步项详情 |
+| --- | --- |
+| ![同步项配置](docs/screenshots/item-form.png) | ![同步项详情](docs/screenshots/item-detail.png) |
+
+| 凭据管理（SSH 公钥 / 指纹） | 生成 SSH 密钥 |
+| --- | --- |
+| ![凭据管理](docs/screenshots/credentials.png) | ![生成 SSH 密钥](docs/screenshots/credentials-generate.png) |
+
+| 邮件与系统设置 | 新建凭据（SSH 生成 / 粘贴私钥 / HTTPS） |
+| --- | --- |
+| ![设置](docs/screenshots/settings.png) | ![新建凭据](docs/screenshots/credential-modal.png) |
+
+登录页：![登录](docs/screenshots/login.png)
+
+## 快速开始（Docker Compose）
+
+```bash
+cp .env.example .env          # 可选：设置 ADMIN_PASSWORD / TZ 等
+docker compose up -d --build
+```
+
+打开 `http://<服务器地址>:8080`，首次访问会要求设置管理员密码（或通过 `.env` 的
+`ADMIN_PASSWORD` 预置）。
+
+数据（SQLite、克隆的仓库、加密凭据、密钥）都保存在命名卷 `git-sync-data` 中：
+
+```bash
+docker compose down            # 停止（保留数据）
+docker compose logs -f        # 查看日志
+docker compose up -d          # 再次启动
+```
+
+## 本地开发
+
+需要 Node.js ≥ 22.5（推荐 24）、pnpm、系统 `git`。
+
+```bash
+pnpm install
+cp .env.example .env          # 修改 DATA_DIR 等（可选）
+pnpm dev                      # 后端 :8080 + Vite 前端 :5173，访问 http://127.0.0.1:5173
+```
+
+生产模式本地运行：
+
+```bash
+pnpm build                    # 编译后端 dist/server + 前端 dist/web
+ADMIN_PASSWORD=your-password DATA_DIR=./data pnpm start   # 访问 http://127.0.0.1:8080
+```
+
+## 配置项（环境变量）
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `HOST` | `0.0.0.0` | 监听地址 |
+| `PORT` | `8080` | 监听端口（容器内固定 8080） |
+| `DATA_DIR` | `./data` | 数据目录：SQLite、仓库克隆、SSH key 临时文件、密钥 |
+| `ADMIN_PASSWORD` | 空 | 预置管理员密码（每次启动覆盖）；为空则首次访问时在 Web 设置 |
+| `GIT_SYNC_SECRET` | 空 | 凭据加密主密钥（建议 32+ 字符）；为空自动生成 `DATA_DIR/secret.key` |
+| `SESSION_TTL_HOURS` | `168` | 登录会话有效期（小时） |
+| `COOKIE_SECURE` | `false` | 反向代理 HTTPS 后设为 `true` |
+| `TRUST_PROXY` | `false` | 位于可信反代后设为 `true`（正确取客户端 IP） |
+| `SCHEDULER_TICK_MS` | `5000` | 调度扫描间隔（毫秒） |
+| `LOG_LEVEL` | `info` | 日志级别 |
+| `TZ` | `Asia/Shanghai` | 时区（邮件与界面时间展示） |
+
+## 使用指南
+
+1. **初始化**：首次打开 Web 设置管理员密码。
+2. **（可选）添加凭据**：`凭据管理` → `生成 SSH 密钥` / `添加已有凭据`，也可以在同步项表单里直接点「新建」。
+   - **生成 SSH 密钥（推荐）**：选择 ed25519（默认）或 RSA，可选口令 → 生成后页面展示**公钥**与指纹，
+     点「复制公钥」，到 GitHub/GitLab/Gitee 仓库的 *Deploy Keys / SSH Keys* 添加上去并勾选写权限；
+     私钥由服务端加密保存，不再展示。
+   - **粘贴已有私钥**：粘贴 `-----BEGIN OPENSSH PRIVATE KEY-----` 全文（有口令就填口令），
+     服务端会校验并推导出公钥/指纹，便于核对。
+   - **HTTPS 用户名 + 密码/Token**：如 GitHub 用 `x-access-token` 或任意用户名 + PAT，
+     GitLab 用 `oauth2` + `glpat-...`。
+3. **添加同步项**：`仪表盘` → `新建同步项`，填写名称、源地址、目标地址、分支、间隔、凭据、告警邮箱；
+   保存前可用「测试连接」验证源/目标连通性。分支默认 `全部分支（*）`，即同步所有分支（含以后新建的）；
+   也可切换「仅主分支」或自定义 `main,dev,release/*`。
+   - 源/目标支持 `git@host:path.git`、`ssh://...`、`https://...`、本地绝对路径或 `file://` 路径；
+     相对路径按服务进程工作目录解析（生产部署建议一律使用绝对路径或远程地址）。
+   - **目标地址留空 = 仅本地备份**：源仓库所有分支/标签镜像到 `DATA_DIR/repos/<id>/mirror.git`，
+     可用 `git clone $DATA_DIR/repos/<id>/mirror.git` 恢复。
+4. **查看运行**：仪表盘每 10 秒刷新；点开同步项查看运行记录、分支动作与完整 git 日志。
+5. **配置邮件告警**：`设置` → 填写 SMTP（host/port/加密/账号/密码/发件人）、默认告警邮箱、冷却分钟，
+   点击「发送测试邮件」验证。同步项自己的告警邮箱优先于全局默认。
+
+### 同步行为说明
+
+- 每次运行先 fetch 源；如果源没有新提交，只记录一次「无变更」运行，不推送。
+- 目标分支落后 → 快进推送；目标分支领先（例如目标仓库有独占提交）→ 不回退，仅记录。
+- 双方分叉 → 生成合并提交（源为第一父、目标为第二父）推送到目标；源仓库不被修改。
+- 合并冲突 → `git merge --abort`，不推送、不留下半成品；发送冲突告警邮件；解决冲突后
+  （在源侧合并目标，或把目标分支对上）下一轮自动继续。
+- 所有推送均为非强制推送，绝不覆盖目标仓库历史。
+- **不做破坏性清理**：源端删除分支/标签，或强制推送改写历史后，目标端不会删除对应分支/标签，
+  已有分支只做快进或合并（标签同名不同 SHA 会跳过）。镜像备份模式例外：镜像会跟随源端 prune。
+
+### 冲突告警处理建议
+
+1. 打开告警邮件查看冲突分支与文件。
+2. 在目标仓库或源仓库人工解决（推荐把目标侧改动合入源仓库，保持「源为准」模型）。
+3. 等待下一轮定时同步，或点「立即同步」验证恢复。
+
+## 数据与备份
+
+- 数据目录结构：
+
+```
+$DATA_DIR/
+├── app.db            # SQLite（同步项、运行记录、设置、会话）
+├── secret.key        # 未设置 GIT_SYNC_SECRET 时的自动生成密钥（0600）
+├── repos/<itemId>/   # 每个同步项的工作克隆（sync 模式）或镜像（backup 模式）
+└── ssh/<itemId>/known_hosts
+```
+
+- 完整备份请直接备份整个 `DATA_DIR`（先 `docker compose stop` 或 `sqlite3 app.db ".backup ..."`）。
+- 迁移服务器时连同 `GIT_SYNC_SECRET`（或 `secret.key`）一起迁移，否则已存凭据无法解密。
+
+## 安全建议
+
+- 公网部署务必用 Nginx/Caddy 反向代理并启用 HTTPS，设置 `COOKIE_SECURE=true`、`TRUST_PROXY=true`。
+- 所有响应带安全头（CSP、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、
+  `Referrer-Policy`、`Permissions-Policy`、COOP）；写请求校验 Origin、登录按 IP 限流。
+- 依赖安全：生产依赖 `pnpm audit --prod` 无已知漏洞（提交时校验）；建议定期升级基础镜像与依赖。
+- 凭据用 AES-256-GCM 加密存储；接口不会返回密钥/令牌明文。
+- SSH 首次连接采用 `accept-new` 记录主机指纹，之后指纹变化会连接失败并告警（防中间人）。
+- 建议用专用只读源凭据 + 目标仓库写权限凭据，遵循最小权限。
+- 定期升级基础镜像（含 git、openssh）并备份数据卷。
+
+## 开发脚本
+
+| 命令 | 说明 |
+| --- | --- |
+| `pnpm dev` | 同时启动后端（tsx watch）与 Vite 前端 |
+| `pnpm build` | 构建后端与前端产物到 `dist/` |
+| `pnpm start` | 运行生产构建（需先 `pnpm build`） |
+| `pnpm typecheck` | 前后端 TypeScript 类型检查 |
+| `pnpm test` | 单元测试（存储层、安全、git 引擎、API） |
+| `pnpm e2e` | 端到端验证：真实 git 仓库同步/合并/冲突/邮件 + HTTP API（需先 `pnpm build`） |
+| `pnpm demo:seed` | 向已启动的服务写入演示数据（真实 git 仓库 + 成功/失败/冲突/备份四类同步项），便于界面走查 |
+
+## 目录结构
+
+```
+src/shared/        前后端共享类型与校验
+src/server/        Fastify 后端：路由、调度、同步执行、git 引擎、数据层
+src/web/           React 管理界面
+test/              单元测试与端到端脚本
+docs/              设计文档、API 契约与核验报告（docs/VERIFICATION.md）
+docker/            Dockerfile
+docker-compose.yml 一键部署
+```
+
+## 常见问题
+
+- **SSH 认证失败（Permission denied）**：确认私钥为 OpenSSH 格式、凭据绑定的用户名与仓库地址匹配
+  （`git@` 一般表示用户 `git`，地址里的用户名优先）；口令私钥必须填口令。
+- **用生成的 SSH 密钥仍然 403/无权限**：确认把**公钥**（不是指纹）添加到了对应仓库的 Deploy Key 并
+  勾选写权限，且该 Key 未被标记为只读；GitLab 需在 *Settings → Repository → Deploy keys* 中启用写权限。
+- **HTTPS 认证失败**：确认使用 Token 而非账号密码（GitHub/GitLab 已禁用密码）；用户名按服务商要求
+  （GitHub 可用 `x-access-token` 或任意非空用户名 + PAT）。
+- **目标仓库为空**：可以直接使用空仓库，首次同步会创建分支；若目标平台对空仓库有默认分支要求，
+  建议先初始化一个提交。
+- **空目标仓库首次推送后 clone 提示 HEAD 无效**：部分 Git 服务在空仓库上仍把 HEAD 指向未创建的默认分支；
+  首次推送后到目标平台把默认分支设置为已同步的分支（如 `main`）即可，后续同步不受影响。
+- **合并冲突一直存在**：工具不会自动解决冲突；按上文人工处理后等待下一轮。
+- **收不到告警邮件**：先点「发送测试邮件」；确认 SMTP 端口/加密方式（465 SSL、587 STARTTLS）、
+  发件人是否被允许；检查告警邮箱是否为空（空则回落全局默认）。
+- **服务重启后任务立即执行**：属于预期行为（错过的调度立即补跑）。
+- **Docker 数据卷权限**：默认使用命名卷 `git-sync-data` 即可；若改成绑定挂载宿主机目录，
+  容器内以 uid 1000（node）运行，需要 `chown -R 1000:1000 ./data` 或保持目录可写。
+- **首次访问 404 / 页面空白**：确认已执行 `pnpm build`（生产模式需要 `dist/web`）；开发模式请访问
+  Vite 的 `http://127.0.0.1:5173` 而不是 8080。

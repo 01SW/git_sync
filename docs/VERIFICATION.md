@@ -1,0 +1,103 @@
+# 核验报告（多轮对抗式验证）
+
+本文件记录对 git-sync 的整体逻辑所做的多轮核验：从静态审查、单元/接口测试、真实进程端到端、
+依赖安全审计到容器与浏览器渲染，并列出发现的问题与修复。核验日期：2026-11-30。
+
+## 1. 核验方法与结论
+
+| 轮次 | 方法 | 结果 |
+| --- | --- | --- |
+| 单元 / 接口 | `pnpm test`（vitest，29 文件） | **206 / 206 通过** |
+| 真实端到端 | `pnpm e2e`（真实 server 进程 + 本地 git 仓库 + 本地 SMTP，SIGKILL/重启、双实例） | **37 / 37 通过**（约 21s，连续 3 次稳定） |
+| 类型 / 构建 | `pnpm typecheck`、`pnpm build` | 0 错误 |
+| 依赖安全 | `pnpm audit`（含 dev）、`pnpm audit --prod` | **均无已知漏洞** |
+| 容器 | `docker compose up` / `docker run` | healthy，登录/静态/SPA/接口正常，容器内可生成 SSH 密钥 |
+| 浏览器渲染 | Firefox（真实会话走查 + headless + CSP 头存在） | 页面正常渲染，CSP 未阻断资源 |
+| 代码审查 | 引擎/队列/调度/认证/凭据/前端逐模块审查 + 三方对抗测试 | 见下方问题清单 |
+
+测试分布：`test/git` 13 文件 72 用例、`test/api` 13 文件 115 用例、`test/db`+`test/security` 3 文件 19 用例；
+`test/e2e` 37 个真实场景（同步、合并、冲突、备份、告警、恢复、重启、并发、安全）。
+
+## 2. 发现并修复的问题
+
+### 高
+
+1. **git 超时可能永久挂死**（引擎）：超时只杀直接子进程，`git-remote-http` 孙进程仍持有
+   stdout/stderr 管道，Node 的 `close` 永不触发 → `runGit` Promise 永不返回。
+   修复：POSIX 下以独立进程组启动，超时对进程组 SIGTERM→SIGKILL，并对管道做最终兜底超时。
+   测试覆盖：挂起 HTTP 源 + `timeoutMs=700` 在约 740ms 内返回 failed，错误含「超时」。
+2. **同步项引用不存在的凭据 → 500**：SQLite 外键约束异常直接冒泡。
+   修复：创建/更新同步项时校验凭据存在，返回 400 中文提示；不落库、不修改原值。
+3. **凭据类型切换后密文与类型不一致**：PUT 只改 `type` 不传新 secret 时，旧 SSH 密文被当作
+   HTTPS 凭据保存，引擎解析出错误认证材料。修复：未提供新 secret 时拒绝类型切换（400）。
+
+### 中
+
+4. **源地址变更后旧源标签泄漏到目标**：`git fetch --tags` 只增不删，切源后旧标签会被推给新目标。
+   修复：源地址变更时清空工作仓库本地标签再 fetch；测试断言目标只收到新源标签。
+5. **相对本地路径源不可用**：引擎以工作目录为 cwd，相对路径被错误解析。修复：统一
+   `resolveLocalRepoUrl()`（展开 `~`、相对路径按进程 cwd、URL/scp/盘符原样保留）。
+6. **缺少安全响应头**：新增 CSP、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、
+   `Permissions-Policy`、COOP，API 与静态页面统一生效（CSP 兼容 Vite 产物与内联 SVG favicon）。
+7. **CSRF 默认端口误判**：`Origin: http://host:80` 与 `Host: host` 被判不匹配。修复：URL 归一化后比较。
+8. **重启后孤儿运行记录**：进程被杀时 `runs` 中 `running` 记录永久显示运行中。
+   修复：启动时把遗留 `running` 运行标记 failed 并写「服务重启，运行被中断」；端到端用 SIGKILL 验证。
+9. **日志/告警邮件泄漏 URL 内嵌凭据**：若用户把 token 写进 `https://user:token@host` 地址，
+   运行日志与告警邮件会原样输出。修复：展示与邮件中脱敏 userinfo（`https://***@host`），
+   接口仍返回用户配置的原始地址。
+10. **目标地址空白字符未校验**：共享 schema 只校验了源地址。修复：共享 schema + 路由双重校验。
+
+### 低
+
+11. 空源仓库摘要不清晰 → 「源仓库没有分支」；仅有孤儿标签时说明标签数量。
+12. 认证失败分类只识别英文 → 补充中文「鉴权失败/认证失败/身份验证失败」。
+13. 运行记录 `startedAt` 取的是入队时间，与 `durationMs`（真正执行耗时）不一致：
+    执行开始时刷新 `started_at`，保证 `startedAt + duration ≈ finishedAt`（排队等待不再计入执行）。
+14. 提高 `maxConcurrentRuns` 后排队任务不会立即开始：设置更新后唤醒队列（无需等待下一次事件）。
+15. 「已恢复」邮件在运行详情中显示为「告警邮件已发送」易误导：UI 文案改为「通知邮件」。
+16. SMTP 未配置发件人且未配置用户名时 nodemailer 报「No sender」：回退为 `git-sync@localhost`。
+
+### 依赖安全
+
+17. 升级 **@fastify/static 8 → 11**（修复路径穿越/路由守卫绕过等公告）、
+    **nodemailer 7 → 10**（修复地址解析、CRLF/TLS 相关公告）、
+    **vitest 3 → 5**、**tsup 8 → 9**（修复 tinypool RCE、mocker 路径穿越、esbuild 开发服务器公告）。
+    `pnpm audit` 与 `pnpm audit --prod` 均为 **No known vulnerabilities found**。
+
+## 3. 对抗核验覆盖矩阵（全部有自动化用例）
+
+- **引擎**：空源/空目标仓库、无共同历史、源强制推送、目标地址变更（旧 tracking refs 不污染新目标）、
+  源变更（旧标签清理）、镜像 prune（删分支/删标签/force-push）、注释标签与同名不同 SHA 跳过、
+  分支过滤（空格/通配/不存在/中文分支名）、目标 pre-receive 拒绝、推送被拒后恢复、
+  超时、命令/日志/证书材料脱敏、相对路径、HTTPS Basic Auth 真实链路（本地 smart HTTP 服务器：
+  正确凭据 fetch+push 成功、错误凭据失败且不泄漏 token、testConnection）。
+- **API/安全**：21 条受保护路由未登录矩阵、会话过期/登出/改密失效、初始化流程、IP 限流与 XFF、
+  CSRF 全矩阵（不匹配/null/缺省/默认端口/大小写）、安全头全响应、输入校验与 4xx 边界（含 fuzz 矩阵，
+  无 5xx）、静态目录穿越、Unicode/XSS 原样 JSON、设置项边界、凭据生成/推导/类型切换。
+- **队列/调度**：同 item 去重 409、并发上限 1/2/3 与 FIFO、提高并发唤醒、删除排队/运行中项、
+  300KB 日志截断、运行记录保留清理、旧任务补跑且运行期不重复入队、告警冷却/恢复/收件人回落。
+- **端到端**：全部分支同步与新增分支、目标领先不回退、分叉合并、冲突中止且目标零改动、
+  冲突恢复闭环 + 恢复邮件、备份完整性、分支过滤、标签增量/冲突、幂等、重启恢复、并发上限、
+  初始化密码/改密、静态与 404/路径穿越。
+
+## 4. 复验命令
+
+```bash
+pnpm install
+pnpm typecheck     # 前后端 0 错误
+pnpm test          # 206 个单元/接口用例
+pnpm build && pnpm e2e   # 37 个真实端到端场景（需 git、ssh-keygen；不联网）
+pnpm audit         # 依赖安全
+docker compose up -d --build && curl -fsS localhost:8080/api/health
+```
+
+## 5. 残余风险（未完全消除）
+
+- 真实 SSH 远端、真实 SMTP TLS/AUTH、GitHub/GitLab 私有仓库未联网实测（凭据链路用本地 smart HTTP +
+  askpass 覆盖，SSH 密钥材料化用单元测试覆盖）。
+- Windows 下超时只能用子进程兜底杀（进程组 kill 仅 POSIX）。
+- 目标端不做破坏性 prune：源删除分支/标签后目标保留（镜像备份模式例外，会跟随 prune）。
+- 同一 item 的并发由队列防止；绕过队列直接并发调用引擎同一 repoDir 不受支持（引擎无锁）。
+- `redactSecrets` 忽略 <4 字符的极短 secret；建议使用足够长的 token/口令。
+- 空目标仓库首次推送后部分平台仍需手动把默认分支设置为已同步分支（README FAQ 已说明）。
+- 队列中的运行 `startedAt` 为真实执行开始时间，排队期间 UI 会显示运行中（入队即创建记录）。

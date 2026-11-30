@@ -1,0 +1,49 @@
+{
+  "name": "git-sync",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Git remote repository sync service with web UI, scheduling, conflict detection and email alerts",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,green \"pnpm dev:server\" \"pnpm dev:web\"",
+    "dev:server": "tsx watch --env-file-if-exists=.env src/server/index.ts",
+    "dev:web": "vite",
+    "build": "pnpm build:web && pnpm build:server",
+    "build:server": "tsup",
+    "build:web": "vite build",
+    "start": "node dist/server/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "tsx test/e2e/e2e.ts",
+    "demo:seed": "tsx test/ui-demo/seed.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.0.2",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.6.1",
+    "nodemailer": "^10.6.2",
+    "zod": "^4.1.11"
+  },
+  "devDependencies": {
+    "@types/node": "^24.7.0",
+    "@types/nodemailer": "^7.0.2",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/smtp-server": "^3.5.12",
+    "@vitejs/plugin-react": "^5.0.4",
+    "concurrently": "^9.2.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.9.1",
+    "smtp-server": "^3.14.0",
+    "tsup": "^9.0.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.9",
+    "vitest": "^5.1.2"
+  }
+}

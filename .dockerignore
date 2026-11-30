@@ -1,0 +1,11 @@
+node_modules
+dist
+data
+.git
+.env
+.env.*
+!.env.example
+test/tmp
+coverage
+*.log
+.tmp-docker

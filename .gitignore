@@ -19,3 +19,6 @@ test/real/gitea/seed/
 test/real/gitea/state.env
 test/real/gitea/mails.jsonl
 test/real/gitea/*.log
+
+# python bytecode from the real-environment test driver
+__pycache__/

@@ -4551,3 +4551,8 @@ a.stat-card:hover {
     grid-template-columns: minmax(0, 1fr) 70px 30px;
   }
 }
+
+/* 弹窗自身可聚焦（承接初始焦点），但不显示焦点框 */
+.modal:focus {
+  outline: none;
+}

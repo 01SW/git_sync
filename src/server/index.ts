@@ -18,7 +18,6 @@ async function main(): Promise<void> {
 
   fs.mkdirSync(config.dataDir, { recursive: true });
   fs.mkdirSync(config.reposDir, { recursive: true });
-  fs.mkdirSync(config.sshDir, { recursive: true });
 
   const database = openDatabase(config.dbPath);
   const { stores } = database;

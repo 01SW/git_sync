@@ -9,3 +9,9 @@ test/tmp
 coverage
 *.log
 .tmp-docker
+test/real/gitea/data
+test/real/gitea/work
+test/real/gitea/seed
+test/real/gitea/*.log
+test/real/gitea/mails.jsonl
+__pycache__

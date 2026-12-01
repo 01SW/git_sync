@@ -40,7 +40,7 @@ RUN pnpm install --prod --frozen-lockfile && pnpm store prune
 
 COPY --from=build /app/dist ./dist
 
-RUN mkdir -p /data/repos /data/ssh /data/keys \
+RUN mkdir -p /data \
     && chown -R node:node /data /app
 USER node
 

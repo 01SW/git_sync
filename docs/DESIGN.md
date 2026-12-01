@@ -126,6 +126,8 @@ settings(key PK, value JSON, updated_at)
 ```
 
 - 时间统一存 UTC ISO 字符串，前端本地化展示。
+- 数据目录（`app.db`、每个同步项的 `work/` 与 `mirror.git/`、`secret.key`、`known_hosts`）的逐项说明、
+  容器内路径映射与备份迁移方法见 [LAYOUT.md](LAYOUT.md)。
 - 删除同步项级联删除运行记录，并删除该项目的本地仓库目录。
 - 删除凭据时 `items` 中的引用自动置 NULL（FK `ON DELETE SET NULL`）。
 

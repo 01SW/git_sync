@@ -20,7 +20,8 @@
 - **容器化部署**：Docker Compose 一条命令启动，数据单一卷持久化；也支持本地开发模式。
 
 > 架构、同步算法与数据模型详见 [docs/DESIGN.md](docs/DESIGN.md)；HTTP API 契约见 [docs/API.md](docs/API.md)；
-> 多轮核验与真实 Gitea 双实例测试结果见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+> 多轮核验与真实 Gitea 双实例测试结果见 [docs/VERIFICATION.md](docs/VERIFICATION.md)；
+> 源码/数据目录布局、备份与容器路径见 [docs/LAYOUT.md](docs/LAYOUT.md)。
 
 ## 界面预览
 
@@ -44,20 +45,50 @@
 
 ## 快速开始（Docker Compose）
 
+前置要求：Docker ≥ 24 与 Docker Compose 插件；构建时会从 npm registry 安装依赖（需要网络），
+运行时只依赖镜像内的 `git` / `openssh-client`。
+
 ```bash
-cp .env.example .env          # 可选：设置 ADMIN_PASSWORD / TZ 等
-docker compose up -d --build
+cp .env.example .env          # 可选：设置 ADMIN_PASSWORD / PORT / TZ 等
+vim .env
+docker compose up -d --build  # 构建镜像并后台启动
+docker compose ps             # 查看状态（healthy 即就绪）
+docker compose logs -f        # 跟踪日志
 ```
 
-打开 `http://<服务器地址>:8080`，首次访问会要求设置管理员密码（或通过 `.env` 的
-`ADMIN_PASSWORD` 预置）。
+打开 `http://<服务器地址>:<PORT>`（默认 8080），首次访问会要求设置管理员密码
+（或通过 `.env` 的 `ADMIN_PASSWORD` 预置）。数据（SQLite、克隆的仓库、加密凭据、密钥）
+都保存在命名卷 `git-sync-data` 中，重建容器不会丢失。
 
-数据（SQLite、克隆的仓库、加密凭据、密钥）都保存在命名卷 `git-sync-data` 中：
+常用操作：
 
 ```bash
-docker compose down            # 停止（保留数据）
-docker compose logs -f        # 查看日志
-docker compose up -d          # 再次启动
+docker compose down                 # 停止并删除容器（保留数据卷）
+docker compose up -d                # 再次启动
+docker compose restart              # 重启
+docker compose pull && docker compose up -d --build   # 升级（重新构建镜像）
+docker compose down -v              # ⚠️ 删除容器同时删除数据卷（数据不可恢复）
+```
+
+> 宿主 8080 被占用时，在 `.env` 里改 `PORT=8090` 即可（容器内始终监听 8080，仅映射宿主端口变化）。
+
+### 手动 Docker 部署（不使用 Compose）
+
+```bash
+# 构建镜像
+docker build -f docker/Dockerfile -t git-sync:latest .
+
+# 运行（命名卷持久化 /data；也可用 -v $PWD/data:/data 绑定挂载，注意 uid 1000 权限）
+docker volume create git-sync-data
+docker run -d --name git-sync --restart unless-stopped \
+  -p 8080:8080 \
+  -e ADMIN_PASSWORD='change-me-please' \
+  -e TZ=Asia/Shanghai \
+  -v git-sync-data:/data \
+  git-sync:latest
+
+curl -fsS http://127.0.0.1:8080/api/health   # 健康检查
+docker logs -f git-sync                       # 日志
 ```
 
 ## 本地开发
@@ -135,18 +166,26 @@ ADMIN_PASSWORD=your-password DATA_DIR=./data pnpm start   # 访问 http://127.0.
 
 ## 数据与备份
 
-- 数据目录结构：
+运行时数据全部在 `DATA_DIR`（Docker 中为 `/data`，命名卷 `git-sync-data`）：
 
 ```
 $DATA_DIR/
-├── app.db            # SQLite（同步项、运行记录、设置、会话）
-├── secret.key        # 未设置 GIT_SYNC_SECRET 时的自动生成密钥（0600）
-├── repos/<itemId>/   # 每个同步项的工作克隆（sync 模式）或镜像（backup 模式）
-└── ssh/<itemId>/known_hosts
+├── app.db                  # SQLite（同步项、运行记录、设置、会话）
+├── app.db-wal / -shm       # SQLite WAL 文件（运行中正常存在）
+├── secret.key              # 自动生成的凭据加密密钥（0600；设置 GIT_SYNC_SECRET 时不再生成）
+├── repos/                  # 每个同步项一个目录，目录名为 items.id
+│   ├── known_hosts         # SSH 主机指纹（accept-new，共享）
+│   ├── <id>/work/          # sync 模式：工作仓库（含 source/target remote 与历史）
+│   └── <id>/mirror.git/    # backup 模式：裸镜像仓库（可直接 git clone 恢复）
+└── tmp/                    # 「测试连接」临时目录（调用结束清理）
 ```
 
-- 完整备份请直接备份整个 `DATA_DIR`（先 `docker compose stop` 或 `sqlite3 app.db ".backup ..."`）。
+更完整的逐文件说明、权限、容器内路径映射与磁盘占用估算见 **[docs/LAYOUT.md](docs/LAYOUT.md)**。
+
+- 完整备份建议先 `docker compose stop` 再打包数据卷（保证 SQLite WAL 一致）；也支持
+  `sqlite3 app.db ".backup backup.db"` 在线备份数据库。
 - 迁移服务器时连同 `GIT_SYNC_SECRET`（或 `secret.key`）一起迁移，否则已存凭据无法解密。
+- 删除同步项会同时删除其 `repos/<id>` 目录与历史运行记录；运行记录默认保留 30 天（可配置）。
 
 ## 安全建议
 
@@ -175,14 +214,19 @@ $DATA_DIR/
 ## 目录结构
 
 ```
-src/shared/        前后端共享类型与校验
-src/server/        Fastify 后端：路由、调度、同步执行、git 引擎、数据层
-src/web/           React 管理界面
-test/              单元测试与端到端脚本
-docs/              设计文档、API 契约与核验报告（docs/VERIFICATION.md）
-docker/            Dockerfile
-docker-compose.yml 一键部署
+src/shared/        前后端共享类型与 Zod 校验
+src/server/        Fastify 后端：routes / services（队列·调度·邮件）/ git（引擎）/ db / security
+src/web/           React 管理界面（Vite root，构建到 dist/web）
+test/              单元/接口/端到端/真实双 Gitea 测试
+docs/              设计、API、目录布局、核验报告、界面截图
+docker/Dockerfile  多阶段构建（编译 → 运行时 git/openssh + 生产依赖）
+docker-compose.yml 一键部署（命名卷 git-sync-data → /data）
+dist/              构建产物（server/index.js + web/），不入库
+data/              本地开发默认数据目录，不入库（可用 DATA_DIR 覆盖）
 ```
+
+源码、构建产物、运行时数据目录（含每个同步项的 `work/` 与 `mirror.git/`）的完整逐项说明见
+**[docs/LAYOUT.md](docs/LAYOUT.md)**。
 
 ## 常见问题
 
@@ -200,6 +244,10 @@ docker-compose.yml 一键部署
 - **收不到告警邮件**：先点「发送测试邮件」；确认 SMTP 端口/加密方式（465 SSL、587 STARTTLS）、
   发件人是否被允许；检查告警邮箱是否为空（空则回落全局默认）。
 - **服务重启后任务立即执行**：属于预期行为（错过的调度立即补跑）。
+- **Docker 启动失败提示端口被占用**：修改 `.env` 的 `PORT`（如 `PORT=8090`）后
+  `docker compose up -d`，访问对应新端口即可；容器内部端口固定为 8080。
+- **升级后数据是否兼容**：镜像升级只替换代码，`/data` 卷保留；数据库 schema 会在启动时自动迁移，
+  升级前建议先备份数据卷。
 - **Docker 数据卷权限**：默认使用命名卷 `git-sync-data` 即可；若改成绑定挂载宿主机目录，
   容器内以 uid 1000（node）运行，需要 `chown -R 1000:1000 ./data` 或保持目录可写。
 - **首次访问 404 / 页面空白**：确认已执行 `pnpm build`（生产模式需要 `dist/web`）；开发模式请访问

@@ -8,10 +8,8 @@ export interface AppConfig {
   /** Absolute path of the data directory. */
   dataDir: string;
   dbPath: string;
-  /** Directory holding cloned repositories. */
+  /** Directory holding cloned repositories (one sub directory per item). */
   reposDir: string;
-  /** Directory for persisted SSH known_hosts files. */
-  sshDir: string;
   /** Built web assets; served by the API in production. */
   webDistDir: string;
   sessionTtlHours: number;
@@ -56,7 +54,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     dataDir,
     dbPath: path.join(dataDir, 'app.db'),
     reposDir: path.join(dataDir, 'repos'),
-    sshDir: path.join(dataDir, 'ssh'),
     webDistDir: path.resolve(envString(env, 'WEB_DIST_DIR', './dist/web')),
     sessionTtlHours,
     cookieSecure: envBool(env, 'COOKIE_SECURE', false),

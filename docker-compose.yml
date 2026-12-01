@@ -32,6 +32,8 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-false}
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
       SCHEDULER_TICK_MS: ${SCHEDULER_TICK_MS:-5000}
+      # Optional extra ssh arguments for the sync engine (e.g. "-F /dev/null").
+      GIT_SYNC_SSH_EXTRA_OPTIONS: ${GIT_SYNC_SSH_EXTRA_OPTIONS:-}
     volumes:
       - git-sync-data:/data
     healthcheck:

@@ -21,6 +21,7 @@ import type {
   GiteaRepoDto,
   GiteaRunDto,
   RunActivityPointDto,
+  RunActivitySummaryDto,
   RunFailureReasonDto,
   GiteaTestResult,
   ItemDto,
@@ -339,12 +340,14 @@ export function deleteCredential(
 /* 设置                                                                */
 /* ------------------------------------------------------------------ */
 
-export function getRunActivity(
-  days = 7,
-): Promise<{ days: number; points: RunActivityPointDto[] }> {
-  return request<{ days: number; points: RunActivityPointDto[] }>(
-    `/api/runs/activity${query({ days })}`,
-  );
+export interface RunActivityResponse {
+  days: number;
+  points: RunActivityPointDto[];
+  last24h: RunActivitySummaryDto;
+}
+
+export function getRunActivity(days = 7): Promise<RunActivityResponse> {
+  return request<RunActivityResponse>(`/api/runs/activity${query({ days })}`);
 }
 
 export function getSettings(): Promise<SettingsDto> {

@@ -42,6 +42,9 @@ export const runsRoutes: FastifyPluginAsync<RunsRoutesOptions> = async (app, opt
     start.setUTCDate(start.getUTCDate() - (days - 1));
     const end = new Date(start.getTime() + days * 24 * 3600 * 1000);
     const rows = stores.runs.dailyActivity(start.toISOString(), end.toISOString());
+    const last24h = stores.runs.countSince(
+      new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
+    );
     const byDay = new Map(rows.map((row) => [row.day, row]));
     const points = Array.from({ length: days }, (_, index) => {
       const date = new Date(start.getTime() + index * 24 * 3600 * 1000)
@@ -50,12 +53,18 @@ export const runsRoutes: FastifyPluginAsync<RunsRoutesOptions> = async (app, opt
       const row = byDay.get(date);
       return { date, total: row?.total ?? 0, failed: row?.failed ?? 0 };
     });
-    return { days, points };
+    return { days, points, last24h };
   });
 
   app.get('/runs/failures', async (request) => {
     const query = runFailureQuerySchema.parse(request.query ?? {});
-    const since = new Date(Date.now() - query.days * 24 * 3600 * 1000).toISOString();
+    // 与 /runs/activity 使用同一个「自然日」窗口，避免两个卡片的总数对不上
+    const now = new Date();
+    const start = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    );
+    start.setUTCDate(start.getUTCDate() - (query.days - 1));
+    const since = start.toISOString();
     return {
       days: query.days,
       reasons: stores.runs.failureReasons(since, query.limit),

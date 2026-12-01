@@ -74,6 +74,23 @@ describe('运行记录 API', () => {
     return new Date(Date.now() - minutesAgo * 60_000).toISOString();
   }
 
+  it('最近 24 小时汇总与列表条数无关', async () => {
+    seedRun('failed', { startedAt: iso(10) });
+    seedRun('success', { startedAt: iso(20) });
+    seedRun('conflict', { startedAt: iso(23 * 60) });
+    seedRun('success', { startedAt: iso(25 * 60) });
+
+    const response = await h.app.inject({
+      method: 'GET',
+      url: '/api/runs/activity?days=7',
+      headers: authHeaders(cookie),
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as { last24h: { total: number; failed: number } };
+    // 25 小时前的那条不计入；冲突算失败
+    expect(body.last24h).toEqual({ total: 3, failed: 2 });
+  });
+
   it('按 since 时间筛选运行记录', async () => {
     const recent = seedRun('success', { startedAt: iso(5) });
     seedRun('success', { startedAt: iso(180) });
@@ -136,6 +153,7 @@ describe('运行记录 API', () => {
     const body = response.json() as {
       days: number;
       points: Array<{ date: string; total: number; failed: number }>;
+      last24h: { total: number; failed: number };
     };
     expect(body.days).toBe(7);
     expect(body.points).toHaveLength(7);

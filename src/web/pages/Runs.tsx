@@ -1,5 +1,5 @@
 /** 全局运行记录：筛选同步项 / 状态、分页、展开查看详情与日志。 */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { listItems, listRuns } from '../lib/api';
 import { EmptyState } from '../components/EmptyState';
@@ -38,14 +38,11 @@ export function RunsPage() {
   const [offset, setOffset] = useState(0);
   const { setGlobalError } = useAppUi();
 
-  // 范围只在切换时取一次时间戳，避免每轮渲染都变化导致重复请求
-  const since = useMemo(() => {
-    const range = TIME_RANGES.find((entry) => entry.value === rangeFilter);
-    return range?.ms ? new Date(Date.now() - range.ms).toISOString() : undefined;
-  }, [rangeFilter]);
-
   const load = useCallback(async () => {
     try {
+      // 每次请求都按当前时刻重算窗口，避免「最近 1 小时」随着页面停留变旧
+      const range = TIME_RANGES.find((entry) => entry.value === rangeFilter);
+      const since = range?.ms ? new Date(Date.now() - range.ms).toISOString() : undefined;
       const response = await listRuns({
         itemId: itemFilter ? Number(itemFilter) : null,
         status: statusFilter as RunStatus | '',
@@ -60,7 +57,7 @@ export function RunsPage() {
       setGlobalError(errorMessage(error));
       setRuns((current) => current ?? []);
     }
-  }, [itemFilter, statusFilter, since, limit, offset, setGlobalError]);
+  }, [itemFilter, statusFilter, rangeFilter, limit, offset, setGlobalError]);
 
   useEffect(() => {
     void load();

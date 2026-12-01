@@ -409,6 +409,18 @@ export class RunStore {
     }));
   }
 
+  /** 统计某个时刻之后的运行总数与失败数（失败含冲突），用于仪表盘 24 小时卡。 */
+  countSince(fromIso: string): { total: number; failed: number } {
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(*) AS total,
+                SUM(CASE WHEN status IN ('failed', 'conflict') THEN 1 ELSE 0 END) AS failed
+         FROM runs WHERE started_at >= ?`,
+      )
+      .get(fromIso) as Row | undefined;
+    return { total: num(row?.total), failed: num(row?.failed) };
+  }
+
   deleteOlderThan(cutoffIso: string): number {
     const result = this.db.prepare('DELETE FROM runs WHERE started_at < ?').run(cutoffIso);
     return Number(result.changes);

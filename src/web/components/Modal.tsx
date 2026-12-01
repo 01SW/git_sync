@@ -5,6 +5,9 @@ import { createPortal } from 'react-dom';
 import { cn } from '../utils';
 import { IconClose } from './Icons';
 
+// 同时打开多个弹窗时（例如确认框叠在表单弹窗上），只有最上层响应 Esc / Tab
+const modalStack: symbol[] = [];
+
 export interface ModalProps {
   open: boolean;
   title: string;
@@ -27,12 +30,15 @@ export function Modal({
 }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
+  const instanceId = useRef(Symbol('modal'));
   // onClose 通常是内联箭头函数，用 ref 保存最新值，避免每次渲染都重跑焦点逻辑
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return undefined;
+    const id = instanceId.current;
+    modalStack.push(id);
     previouslyFocused.current = document.activeElement as HTMLElement | null;
 
     const focusables = () =>
@@ -59,6 +65,8 @@ export function Modal({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      // 不是最上层弹窗就不处理，避免一次 Esc 关掉两层
+      if (modalStack[modalStack.length - 1] !== id) return;
       if (event.key === 'Escape') {
         event.stopPropagation();
         onCloseRef.current();
@@ -83,6 +91,8 @@ export function Modal({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
+      const stackIndex = modalStack.lastIndexOf(id);
+      if (stackIndex >= 0) modalStack.splice(stackIndex, 1);
       for (const timer of timers) window.clearTimeout(timer);
       window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = previousOverflow;

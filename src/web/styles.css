@@ -4278,10 +4278,6 @@ a.stat-card:hover {
   }
 }
 
-.text-danger {
-  color: var(--danger) !important;
-}
-
 /* 仪表盘「最近 N 天运行」趋势条 */
 .activity-card {
   display: flex;

@@ -85,6 +85,12 @@ export interface CredentialDto {
 
 /** 仪表盘趋势：某一 UTC 日的运行次数与失败次数。 */
 /** 仪表盘失败原因排行：按错误摘要归并后的次数。 */
+/** 最近 24 小时的运行汇总（服务端统计，不受列表分页条数限制）。 */
+export interface RunActivitySummaryDto {
+  total: number;
+  failed: number;
+}
+
 export interface RunFailureReasonDto {
   reason: string;
   count: number;

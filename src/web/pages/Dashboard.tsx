@@ -9,7 +9,6 @@ import {
   getRunFailures,
   getSettings,
   listItems,
-  listRuns,
   runItem,
   toggleItem,
 } from '../lib/api';
@@ -41,7 +40,7 @@ import type {
   ItemDto,
   ItemLastStatus,
   RunActivityPointDto,
-  RunDto,
+  RunActivitySummaryDto,
   RunFailureReasonDto,
   SettingsDto,
 } from '../../shared/types';
@@ -202,7 +201,16 @@ function StatCard({
 }
 
 function ActivityCard({ points }: { points: RunActivityPointDto[] }) {
-  if (points.length === 0) return null;
+  if (points.length === 0) {
+    return (
+      <section className="card activity-card">
+        <div className="activity-head">
+          <h2 className="card-title">最近 7 天运行</h2>
+          <p className="activity-summary">暂无运行数据</p>
+        </div>
+      </section>
+    );
+  }
   const max = Math.max(1, ...points.map((point) => point.total));
   const total = points.reduce((sum, point) => sum + point.total, 0);
   const failed = points.reduce((sum, point) => sum + point.failed, 0);
@@ -266,7 +274,7 @@ function StatSkeleton() {
 
 export function DashboardPage() {
   const [items, setItems] = useState<ItemDto[] | null>(null);
-  const [runs, setRuns] = useState<RunDto[]>([]);
+  const [last24h, setLast24h] = useState<RunActivitySummaryDto>({ total: 0, failed: 0 });
   const [runtime, setRuntime] = useState<SettingsDto | null>(null);
   const [activity, setActivity] = useState<RunActivityPointDto[]>([]);
   const [failures, setFailures] = useState<RunFailureReasonDto[]>([]);
@@ -287,18 +295,17 @@ export function DashboardPage() {
 
   const load = useCallback(async () => {
     try {
-      const [itemsResponse, runsResponse, settingsResponse, activityResponse, failureResponse] =
+      const [itemsResponse, settingsResponse, activityResponse, failureResponse] =
         await Promise.all([
           listItems(),
-          listRuns({ limit: 200 }).catch(() => null),
           getSettings().catch(() => null),
           getRunActivity(7).catch(() => null),
           getRunFailures(7, 5).catch(() => null),
         ]);
       setItems(itemsResponse.items);
-      setRuns(runsResponse?.runs ?? []);
       setRuntime(settingsResponse);
       setActivity(activityResponse?.points ?? []);
+      setLast24h(activityResponse?.last24h ?? { total: 0, failed: 0 });
       setFailures(failureResponse?.reasons ?? []);
       setLoadError(null);
       setGlobalError(null);
@@ -321,26 +328,18 @@ export function DashboardPage() {
 
   const stats = useMemo(() => {
     const list = items ?? [];
-    const now = Date.now();
-    const dayAgo = now - 24 * 3600 * 1000;
-    const runs24h = runs.filter((run) => {
-      const started = new Date(run.startedAt).getTime();
-      return Number.isFinite(started) && started >= dayAgo;
-    });
     return {
       total: list.length,
       enabled: list.filter((item) => item.enabled).length,
       abnormal: list.filter(
         (item) => item.lastStatus === 'failed' || item.lastStatus === 'conflict',
       ).length,
-      running: runtime?.runningCount ?? runs.filter((run) => run.status === 'running').length,
+      running: runtime?.runningCount ?? 0,
       queue: runtime?.queueSize ?? 0,
-      runs24h: runs24h.length,
-      failed24h: runs24h.filter(
-        (run) => run.status === 'failed' || run.status === 'conflict',
-      ).length,
+      runs24h: last24h.total,
+      failed24h: last24h.failed,
     };
-  }, [items, runs, runtime]);
+  }, [items, runtime, last24h]);
 
   const credentialOptions = useMemo<FilterOption[]>(() => {
     const names = new Set<string>();
@@ -384,13 +383,15 @@ export function DashboardPage() {
   }, [items, statusFilter, modeFilter, enabledFilter, credentialFilter, query]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  // 过滤或删除后当前页可能越界，先夹紧再切片，避免闪一帧空表
+  const currentPage = Math.min(page, pageCount);
 
   const pageRows = useMemo(
     () =>
       groupBy
         ? filtered
-        : filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
-    [filtered, groupBy, page],
+        : filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+    [filtered, groupBy, currentPage],
   );
 
   const groups = useMemo(() => {
@@ -1052,7 +1053,7 @@ export function DashboardPage() {
             <Pagination
               total={filtered.length}
               limit={PAGE_SIZE}
-              offset={(page - 1) * PAGE_SIZE}
+              offset={(currentPage - 1) * PAGE_SIZE}
               onChange={(offset) => setPage(Math.floor(offset / PAGE_SIZE) + 1)}
             />
           </div>

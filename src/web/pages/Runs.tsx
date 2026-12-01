@@ -96,9 +96,9 @@ export function RunsPage() {
           </div>
           <div className="card-head-actions filter-actions">
             <label className="filter-group">
-              <span className="filter-label">同步项</span>
               <select
                 className="select select-sm"
+                aria-label="同步项"
                 value={itemFilter}
                 onChange={(event) => handleItemFilter(event.target.value)}
               >
@@ -111,9 +111,9 @@ export function RunsPage() {
               </select>
             </label>
             <label className="filter-group">
-              <span className="filter-label">状态</span>
               <select
                 className="select select-sm"
+                aria-label="状态"
                 value={statusFilter}
                 onChange={(event) => {
                   setStatusFilter(event.target.value);
@@ -128,9 +128,9 @@ export function RunsPage() {
               </select>
             </label>
             <label className="filter-group">
-              <span className="filter-label">每页</span>
               <select
                 className="select select-sm"
+                aria-label="每页条数"
                 value={limit}
                 onChange={(event) => {
                   setLimit(Number(event.target.value));
@@ -139,7 +139,7 @@ export function RunsPage() {
               >
                 {PAGE_SIZES.map((size) => (
                   <option key={size} value={size}>
-                    {size} 条
+                    每页 {size} 条
                   </option>
                 ))}
               </select>

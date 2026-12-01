@@ -46,22 +46,23 @@ import {
 } from '../utils';
 
 const STATUS_OPTIONS: FilterOption[] = [
-  { value: '', label: '全部' },
+  { value: '', label: '全部状态' },
   { value: 'success', label: '成功' },
   { value: 'failed', label: '失败' },
   { value: 'conflict', label: '冲突' },
+  { value: 'abnormal', label: '异常' },
   { value: 'running', label: '运行中' },
   { value: 'never', label: '从未运行' },
 ];
 
 const MODE_OPTIONS: FilterOption[] = [
-  { value: '', label: '全部' },
+  { value: '', label: '全部模式' },
   { value: 'sync', label: '仓库同步' },
   { value: 'mirror', label: '本地备份' },
 ];
 
 const ENABLED_OPTIONS: FilterOption[] = [
-  { value: '', label: '全部' },
+  { value: '', label: '全部启用' },
   { value: 'on', label: '已启用' },
   { value: 'off', label: '已停用' },
 ];
@@ -103,23 +104,54 @@ function StatCard({
   label,
   value,
   hint,
+  onClick,
+  to,
+  active = false,
 }: {
   icon: ReactNode;
   tone: 'primary' | 'success' | 'danger' | 'info' | 'warning';
   label: string;
   value: ReactNode;
   hint?: ReactNode;
+  /** 点击后联动下方的同步项筛选。 */
+  onClick?: () => void;
+  /** 跳转链接（与 onClick 二选一）。 */
+  to?: string;
+  active?: boolean;
 }) {
-  return (
-    <div className="card stat-card">
+  const body = (
+    <>
       <span className={cn('stat-icon', `stat-icon-${tone}`)}>{icon}</span>
       <div className="stat-body">
         <div className="stat-value">{value}</div>
         <div className="stat-label">{label}</div>
         {hint ? <div className="stat-hint">{hint}</div> : null}
       </div>
-    </div>
+    </>
   );
+
+  if (to) {
+    return (
+      <Link to={to} className="card stat-card stat-card-interactive stat-card-link">
+        {body}
+      </Link>
+    );
+  }
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        className={cn('card stat-card stat-card-interactive', active && 'is-active')}
+        onClick={onClick}
+        aria-pressed={active}
+      >
+        {body}
+      </button>
+    );
+  }
+
+  return <div className="card stat-card">{body}</div>;
 }
 
 function StatSkeleton() {
@@ -210,7 +242,7 @@ export function DashboardPage() {
     }
     const sorted = [...names].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
     return [
-      { value: '', label: '全部' },
+      { value: '', label: '全部凭据' },
       ...sorted.map((name) => ({ value: `${CREDENTIAL_PREFIX}${name}`, label: name })),
       { value: 'none', label: '未指定凭据' },
     ];
@@ -218,7 +250,9 @@ export function DashboardPage() {
 
   const filtered = useMemo(() => {
     return (items ?? []).filter((item) => {
-      if (statusFilter && item.lastStatus !== statusFilter) return false;
+      if (statusFilter === 'abnormal') {
+        if (item.lastStatus !== 'failed' && item.lastStatus !== 'conflict') return false;
+      } else if (statusFilter && item.lastStatus !== statusFilter) return false;
       if (modeFilter && itemMode(item) !== modeFilter) return false;
       if (enabledFilter === 'on' && !item.enabled) return false;
       if (enabledFilter === 'off' && item.enabled) return false;
@@ -299,6 +333,10 @@ export function DashboardPage() {
     modeFilter !== '' ||
     enabledFilter !== '' ||
     credentialFilter !== '';
+
+  const toggleStatusFilter = (value: string) => {
+    setStatusFilter((current) => (current === value ? '' : value));
+  };
 
   const resetFilters = () => {
     setQuery('');
@@ -506,7 +544,9 @@ export function DashboardPage() {
               tone="primary"
               label="同步项总数"
               value={stats.total}
-              hint="全部配置"
+              hint="点击查看全部"
+              active={!filtersActive}
+              onClick={resetFilters}
             />
             <StatCard
               icon={<IconCheckCircle size={19} />}
@@ -514,6 +554,8 @@ export function DashboardPage() {
               label="启用中"
               value={stats.enabled}
               hint={`停用 ${stats.total - stats.enabled} 个`}
+              active={enabledFilter === 'on'}
+              onClick={() => setEnabledFilter((current) => (current === 'on' ? '' : 'on'))}
             />
             <StatCard
               icon={<IconAlert size={19} />}
@@ -521,6 +563,8 @@ export function DashboardPage() {
               label="异常"
               value={stats.abnormal}
               hint="失败或冲突"
+              active={statusFilter === 'abnormal'}
+              onClick={() => toggleStatusFilter('abnormal')}
             />
             <StatCard
               icon={<IconPlay size={19} />}
@@ -528,6 +572,8 @@ export function DashboardPage() {
               label="运行中 / 队列中"
               value={`${stats.running} / ${stats.queue}`}
               hint="调度器实时状态"
+              active={statusFilter === 'running'}
+              onClick={() => toggleStatusFilter('running')}
             />
             <StatCard
               icon={<IconActivity size={19} />}
@@ -535,6 +581,7 @@ export function DashboardPage() {
               label="最近 24 小时运行"
               value={stats.runs24h}
               hint={stats.failed24h > 0 ? `失败 ${stats.failed24h} 次` : '暂无失败'}
+              to="/runs"
             />
           </>
         )}
@@ -547,7 +594,10 @@ export function DashboardPage() {
             <span className="card-count">{items ? items.length : '—'}</span>
           </div>
           <div className="card-head-actions">
-            <span className="card-refresh-hint">每 10 秒自动刷新</span>
+            <span className="card-refresh-hint">
+                <span className="live-dot" aria-hidden="true" />
+                每 10 秒自动刷新
+              </span>
             <Link to="/items/new" className="btn btn-primary btn-sm">
               <IconPlus size={15} />
               添加同步项
@@ -559,7 +609,7 @@ export function DashboardPage() {
           <ListFilterBar
             search={query}
             onSearchChange={setQuery}
-            placeholder="搜索名称、地址或凭据…"
+            placeholder="搜索名称、地址、凭据"
             filters={[
               {
                 key: 'status',

@@ -206,88 +206,103 @@ export function ItemDetailPage() {
         </header>
 
         <div className="detail-body">
-          <dl className="info-grid">
-            <div className="info-item info-item-wide">
-              <dt>源仓库</dt>
-              <dd>
-                <code className="code-block">{item.sourceUrl}</code>
-              </dd>
-            </div>
-            <div className="info-item info-item-wide">
-              <dt>目标仓库</dt>
-              <dd>
-                {item.targetUrl ? (
-                  <code className="code-block">{item.targetUrl}</code>
-                ) : (
-                  <span className="info-inline">
-                    <Badge tone="neutral">
-                      <IconArchive size={12} />
-                      本地备份
-                    </Badge>
-                    <span className="muted-text">仅镜像到服务器数据目录，不推送到远程</span>
-                  </span>
-                )}
-              </dd>
-            </div>
-            <div className="info-item">
-              <dt>分支</dt>
-              <dd>{formatBranchSpec(item.branches)}</dd>
-            </div>
-            <div className="info-item">
-              <dt>同步间隔</dt>
-              <dd>{formatInterval(item.intervalSeconds)}</dd>
-            </div>
-            <div className="info-item">
-              <dt>同步标签</dt>
-              <dd>{item.syncTags ? '开启' : '关闭'}</dd>
-            </div>
-            <div className="info-item">
-              <dt>源凭据</dt>
-              <dd>{item.sourceCredentialName ?? '无（匿名）'}</dd>
-            </div>
-            <div className="info-item">
-              <dt>目标凭据</dt>
-              <dd>{item.targetCredentialName ?? '无（匿名）'}</dd>
-            </div>
-            <div className="info-item info-item-wide">
-              <dt>告警邮箱</dt>
-              <dd>
-                {alertEmails.length > 0 ? (
-                  <span className="email-chips">
-                    {alertEmails.map((email) => (
-                      <span className="email-chip" key={email}>
-                        {email}
-                      </span>
-                    ))}
-                  </span>
-                ) : (
-                  <span className="muted-text">使用全局默认告警邮箱</span>
-                )}
-              </dd>
-            </div>
-            <div className="info-item">
-              <dt>当前状态</dt>
-              <dd>
-                <ItemStatusBadge status={item.lastStatus} />
-              </dd>
-            </div>
-            <div className="info-item">
-              <dt>下次运行</dt>
-              <dd title={formatDateTime(item.nextRunAt)}>
-                {item.enabled ? formatRelativeFuture(item.nextRunAt) : '已停用'}
-              </dd>
-            </div>
-            <div className="info-item">
-              <dt>最近成功</dt>
-              <dd title={formatDateTime(item.lastSuccessAt)}>
-                {formatRelativeTime(item.lastSuccessAt)}
-              </dd>
-            </div>
-            <div className="info-item">
-              <dt>创建时间</dt>
-              <dd>{formatDateTime(item.createdAt)}</dd>
-            </div>
-          </dl>
+          <div className="detail-section">
+            <h3 className="detail-section-title">仓库地址</h3>
+            <dl className="info-grid">
+              <div className="info-item info-item-wide">
+                <dt>源仓库</dt>
+                <dd>
+                  <code className="code-block">{item.sourceUrl}</code>
+                </dd>
+              </div>
+              <div className="info-item info-item-wide">
+                <dt>目标仓库</dt>
+                <dd>
+                  {item.targetUrl ? (
+                    <code className="code-block">{item.targetUrl}</code>
+                  ) : (
+                    <span className="info-inline">
+                      <Badge tone="neutral">
+                        <IconArchive size={12} />
+                        本地备份
+                      </Badge>
+                      <span className="muted-text">仅镜像到服务器数据目录，不推送到远程</span>
+                    </span>
+                  )}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="detail-section">
+            <h3 className="detail-section-title">同步配置</h3>
+            <dl className="info-grid">
+              <div className="info-item">
+                <dt>分支</dt>
+                <dd>{formatBranchSpec(item.branches)}</dd>
+              </div>
+              <div className="info-item">
+                <dt>同步间隔</dt>
+                <dd>{formatInterval(item.intervalSeconds)}</dd>
+              </div>
+              <div className="info-item">
+                <dt>同步标签</dt>
+                <dd>{item.syncTags ? '开启' : '关闭'}</dd>
+              </div>
+              <div className="info-item">
+                <dt>源凭据</dt>
+                <dd>{item.sourceCredentialName ?? '无（匿名）'}</dd>
+              </div>
+              <div className="info-item">
+                <dt>目标凭据</dt>
+                <dd>{item.targetCredentialName ?? '无（匿名）'}</dd>
+              </div>
+              <div className="info-item info-item-wide">
+                <dt>告警邮箱</dt>
+                <dd>
+                  {alertEmails.length > 0 ? (
+                    <span className="email-chips">
+                      {alertEmails.map((email) => (
+                        <span className="email-chip" key={email}>
+                          {email}
+                        </span>
+                      ))}
+                    </span>
+                  ) : (
+                    <span className="muted-text">使用全局默认告警邮箱</span>
+                  )}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="detail-section">
+            <h3 className="detail-section-title">运行状态</h3>
+            <dl className="info-grid">
+              <div className="info-item">
+                <dt>当前状态</dt>
+                <dd>
+                  <ItemStatusBadge status={item.lastStatus} />
+                </dd>
+              </div>
+              <div className="info-item">
+                <dt>下次运行</dt>
+                <dd title={formatDateTime(item.nextRunAt)}>
+                  {item.enabled ? formatRelativeFuture(item.nextRunAt) : '已停用'}
+                </dd>
+              </div>
+              <div className="info-item">
+                <dt>最近成功</dt>
+                <dd title={formatDateTime(item.lastSuccessAt)}>
+                  {formatRelativeTime(item.lastSuccessAt)}
+                </dd>
+              </div>
+              <div className="info-item">
+                <dt>创建时间</dt>
+                <dd>{formatDateTime(item.createdAt)}</dd>
+              </div>
+            </dl>
+          </div>
 
           {item.lastMessage || item.consecutiveFailures > 0 ? (
             <div className={cn('latest-message', messageTone)}>

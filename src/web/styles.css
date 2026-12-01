@@ -94,7 +94,10 @@ body {
   font-size: 14px;
   line-height: 1.55;
   color: var(--text);
-  background: var(--bg);
+  background:
+    radial-gradient(1000px 420px at 16% -160px, #eceefb 0%, rgba(236, 238, 251, 0) 62%),
+    var(--bg);
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -281,18 +284,21 @@ button:disabled {
 }
 
 .btn-primary {
-  background: var(--primary);
+  background: linear-gradient(180deg, #5b53e8, #4f46e5);
   color: #fff;
-  box-shadow: 0 1px 2px rgba(79, 70, 229, 0.25);
+  box-shadow:
+    0 1px 2px rgba(79, 70, 229, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--primary-hover);
+  background: linear-gradient(180deg, #514ae0, #4338ca);
   color: #fff;
 }
 
 .btn-primary:active:not(:disabled) {
-  background: var(--primary-active);
+  background: linear-gradient(180deg, #443cd2, #3730a3);
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.08);
 }
 
 .btn-secondary {
@@ -887,7 +893,7 @@ button:disabled {
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -971,10 +977,11 @@ button:disabled {
   padding: 10px 16px;
   text-align: left;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--text-secondary);
   white-space: nowrap;
-  background: var(--surface-subtle);
+  background: #f8f9fc;
   border-bottom: 1px solid var(--border);
 }
 
@@ -993,7 +1000,7 @@ button:disabled {
 }
 
 .table tbody tr:hover {
-  background: var(--surface-hover);
+  background: #f8f9fd;
 }
 
 .table .cell-nowrap {
@@ -1045,7 +1052,7 @@ button:disabled {
   display: block;
   overflow: hidden;
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1431,11 +1438,12 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
+  width: 56px;
+  height: 56px;
   margin-bottom: 14px;
-  border-radius: 14px;
-  background: var(--primary-soft);
+  border-radius: 18px;
+  background: linear-gradient(150deg, #eef1ff, #e2e7ff);
+  box-shadow: inset 0 0 0 1px var(--primary-border);
   color: var(--primary);
 }
 
@@ -3635,7 +3643,7 @@ button:disabled {
 .list-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   padding: 12px 20px;
   border-bottom: 1px solid var(--border);
@@ -3646,9 +3654,9 @@ button:disabled {
   position: relative;
   display: flex;
   align-items: center;
-  flex: 1 1 200px;
-  min-width: 180px;
-  max-width: 300px;
+  flex: 1 1 180px;
+  min-width: 168px;
+  max-width: 200px;
 }
 
 .list-search-icon {
@@ -3688,7 +3696,7 @@ button:disabled {
 
 .list-filter-select {
   width: auto;
-  min-width: 84px;
+  min-width: 78px;
   max-width: 156px;
 }
 
@@ -3804,4 +3812,157 @@ button:disabled {
   .list-filter-select {
     max-width: none;
   }
+}
+
+/* --------------------------------------------------------------------------
+   N+2. 仪表盘统计卡：可点击联动筛选 + 悬停层次
+   -------------------------------------------------------------------------- */
+.stat-card {
+  position: relative;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    border-color 0.16s ease;
+}
+
+button.stat-card {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stat-card-interactive:hover {
+  transform: translateY(-1px);
+  border-color: #dfe3ef;
+  box-shadow: var(--shadow-md);
+}
+
+.stat-card-interactive:active {
+  transform: translateY(0);
+}
+
+.stat-card.is-active {
+  border-color: var(--primary-border);
+  background: linear-gradient(180deg, #ffffff, #fbfbff);
+  box-shadow:
+    0 0 0 3px rgba(79, 70, 229, 0.09),
+    var(--shadow-sm);
+}
+
+.stat-card.is-active .stat-label {
+  color: var(--primary-text);
+}
+
+.stat-icon-primary {
+  background: linear-gradient(145deg, #f0f2ff, #e2e7ff);
+  box-shadow: inset 0 0 0 1px rgba(79, 70, 229, 0.1);
+}
+
+.stat-icon-success {
+  background: linear-gradient(145deg, #f2fdf5, #e2f8e9);
+  box-shadow: inset 0 0 0 1px rgba(22, 163, 74, 0.12);
+}
+
+.stat-icon-danger {
+  background: linear-gradient(145deg, #fff5f5, #ffe9e9);
+  box-shadow: inset 0 0 0 1px rgba(220, 38, 38, 0.12);
+}
+
+.stat-icon-info {
+  background: linear-gradient(145deg, #f1f7ff, #e3eeff);
+  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.12);
+}
+
+.stat-icon-warning {
+  background: linear-gradient(145deg, #fffbf0, #fff2d9);
+  box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.14);
+}
+
+/* 分组行：标签前增加状态点，长列表里更容易定位分组 */
+.group-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.group-row-label::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+/* 行操作：主操作与图标之间留出呼吸，删除动作与其它操作分隔 */
+.row-actions {
+  gap: 1px;
+}
+
+.row-actions .btn-soft {
+  margin-right: 5px;
+}
+
+.row-actions .icon-btn-danger {
+  margin-left: 3px;
+  box-shadow: inset 1px 0 0 var(--border);
+}
+
+/* Gitea 列表计数不再折行 */
+.gitea-count {
+  white-space: nowrap;
+}
+
+a.stat-card,
+a.stat-card:hover {
+  color: inherit;
+}
+
+/* 卡片头「自动刷新」提示：呼吸绿点，一眼看出页面是活的 */
+.card-refresh-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.live-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.14);
+  animation: live-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot {
+    animation: none;
+  }
+}
+
+/* 详情页信息分区：用标题 + 细分隔线把「地址 / 配置 / 状态」分开，长页面更好扫读 */
+.detail-section + .detail-section {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.detail-section-title {
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
 }

@@ -39,7 +39,7 @@ import {
 } from '../utils';
 
 const STATUS_OPTIONS: FilterOption[] = [
-  { value: '', label: '全部' },
+  { value: '', label: '全部状态' },
   { value: 'success', label: '成功' },
   { value: 'partial', label: '部分完成' },
   { value: 'failed', label: '失败' },
@@ -49,7 +49,7 @@ const STATUS_OPTIONS: FilterOption[] = [
 ];
 
 const ENABLED_OPTIONS: FilterOption[] = [
-  { value: '', label: '全部' },
+  { value: '', label: '全部启用' },
   { value: 'on', label: '已启用' },
   { value: 'off', label: '已停用' },
 ];
@@ -126,7 +126,7 @@ export function GiteaBackupListPage() {
     }
     const sorted = [...names].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
     return [
-      { value: '', label: '全部' },
+      { value: '', label: '全部凭据' },
       ...sorted.map((name) => ({ value: `${CREDENTIAL_PREFIX}${name}`, label: name })),
       { value: 'none', label: '未指定凭据' },
     ];
@@ -433,7 +433,10 @@ export function GiteaBackupListPage() {
               <span className="card-count">{instances.length}</span>
             </div>
             <div className="card-head-actions">
-              <span className="card-refresh-hint">每 10 秒自动刷新</span>
+              <span className="card-refresh-hint">
+                <span className="live-dot" aria-hidden="true" />
+                每 10 秒自动刷新
+              </span>
               <Link to="/gitea/new" className="btn btn-primary btn-sm">
                 <IconPlus size={15} />
                 新建实例
@@ -444,7 +447,7 @@ export function GiteaBackupListPage() {
           <ListFilterBar
             search={query}
             onSearchChange={setQuery}
-            placeholder="搜索实例名称、地址或凭据…"
+            placeholder="搜索名称、地址、凭据"
             filters={[
               {
                 key: 'status',

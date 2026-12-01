@@ -77,9 +77,9 @@ export function ListFilterBar({
 
       {filters.map((filter) => (
         <label className="filter-group" key={filter.key}>
-          <span className="filter-label">{filter.label}</span>
           <select
             className="select select-sm list-filter-select"
+            aria-label={filter.label}
             value={filter.value}
             onChange={(event) => filter.onChange(event.target.value)}
           >
@@ -92,25 +92,24 @@ export function ListFilterBar({
         </label>
       ))}
 
-      <label className="filter-group list-group-select">
-        <span className="filter-label">
-          <IconGroup size={13} className="list-group-icon" />
-          分组
-        </span>
-        <select
-          className="select select-sm list-filter-select"
-          value={groupValue}
-          onChange={(event) => onGroupChange(event.target.value)}
-        >
-          {groupOptions.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
-
       <div className="list-toolbar-meta">
+        <label className="filter-group list-group-select">
+          <span className="filter-label">
+            <IconGroup size={13} className="list-group-icon" />
+            分组
+          </span>
+          <select
+            className="select select-sm list-filter-select"
+            value={groupValue}
+            onChange={(event) => onGroupChange(event.target.value)}
+          >
+            {groupOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
         {active ? (
           <>
             <span className="list-match-count" aria-live="polite">

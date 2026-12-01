@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Git Sync">
+  <rect width="32" height="32" rx="8" fill="#4f46e5"/>
+  <path
+    d="M11 9v11.5M11 13.5h5.5A4.5 4.5 0 0 1 21 18v4"
+    stroke="#fff"
+    stroke-width="2.4"
+    fill="none"
+    stroke-linecap="round"
+  />
+  <circle cx="11" cy="8" r="2.6" fill="#fff"/>
+  <circle cx="21" cy="23.5" r="2.6" fill="#fff"/>
+  <circle cx="11" cy="22" r="2.6" fill="#fff"/>
+</svg>

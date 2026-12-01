@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="src/web/public/icon-192.png" width="88" height="88" alt="Git Sync 图标">
+</p>
+
 # Git Sync · Git 仓库同步中心
 
 自托管的 Git 远程仓库同步服务：在 Web 界面添加同步项，按固定间隔检查源仓库是否有新提交，

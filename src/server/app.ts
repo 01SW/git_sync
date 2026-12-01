@@ -41,9 +41,10 @@ export async function buildApp(
   /* Security response headers (API + static web UI)                    */
   /* ---------------------------------------------------------------- */
   // A single Content-Security-Policy for both the JSON API and the built SPA.
-  // The policy keeps `data:` for the inline SVG favicon and `'unsafe-inline'`
-  // for styles (Vite emits the CSS as a file, but React may set inline styles),
-  // while forbidding framing, object embeds and cross-origin connections.
+  // The policy keeps `data:` for inline images in styles.css (e.g. the select
+  // chevron) and `'unsafe-inline'` for styles (Vite emits the CSS as a file, but
+  // React may set inline styles), while forbidding framing, object embeds and
+  // cross-origin connections.
   const CSP =
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
     "img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; " +

@@ -510,7 +510,7 @@ export function GiteaBackupDetailPage() {
 
       {tab === 'overview' ? (
         <>
-          <div className="stat-grid">
+          <div className="stat-grid stat-grid-4">
             <StatCard
               icon={<IconServer size={18} />}
               tone="primary"

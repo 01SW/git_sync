@@ -910,8 +910,8 @@ button:disabled {
 .stat-hint {
   margin-top: 3px;
   font-size: 11.5px;
+  line-height: 1.45;
   color: var(--text-muted);
-  white-space: nowrap;
 }
 
 .stat-icon-skeleton {
@@ -3965,4 +3965,22 @@ a.stat-card:hover {
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--text-muted);
+}
+
+
+/* Gitea 概览只有 4 张统计卡，单独用 4 列，避免右侧留空列 */
+.stat-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1240px) {
+  .stat-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .stat-grid-4 {
+    grid-template-columns: 1fr;
+  }
 }

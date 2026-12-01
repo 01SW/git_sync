@@ -21,12 +21,16 @@ RUN pnpm build
 ###############################################################################
 FROM node:24-bookworm-slim AS runtime
 
+LABEL org.opencontainers.image.title="Git Sync" \
+      org.opencontainers.image.description="Git remote repository sync service with web UI, scheduling, conflict detection and email alerts" \
+      org.opencontainers.image.version="0.1.0"
+
 ENV NODE_ENV=production \
     DATA_DIR=/data \
     PORT=8080 \
     HOST=0.0.0.0 \
-    PNPM_HOME=/pnpm \
-    PATH=$PNPM_HOME:$PATH
+    PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git git-lfs openssh-client ca-certificates tzdata \
@@ -35,13 +39,18 @@ RUN apt-get update \
     && git config --system --add safe.directory '*'
 
 WORKDIR /app
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --prod --frozen-lockfile && pnpm store prune
+COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# Install production deps, then drop the package manager and its store from the
+# runtime image: the container only ever runs `node dist/server/index.js`.
+RUN pnpm install --prod --frozen-lockfile \
+    && pnpm store prune \
+    && npm uninstall -g pnpm \
+    && rm -rf "$PNPM_HOME" /root/.npm
 
-COPY --from=build /app/dist ./dist
+COPY --chown=node:node --from=build /app/dist ./dist
 
 RUN mkdir -p /data \
-    && chown -R node:node /data /app
+    && chown node:node /data
 USER node
 
 VOLUME ["/data"]

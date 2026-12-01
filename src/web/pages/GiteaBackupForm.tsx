@@ -448,7 +448,7 @@ export function GiteaBackupFormPage() {
               />
             </Field>
             <div className="field">
-              <span className="field-label">启用定时备份</span>
+              <span className="field-label">定时调度</span>
               <Switch
                 checked={form.enabled}
                 onChange={(checked) => setField('enabled', checked)}

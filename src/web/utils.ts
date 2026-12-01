@@ -341,3 +341,30 @@ export async function copyText(text: string): Promise<boolean> {
 }
 
 export const APP_VERSION_FALLBACK = '0.1.0';
+
+/** 关键词匹配：忽略大小写，命中任意一个候选值即算匹配。 */
+export function matchesQuery(
+  query: string,
+  values: Array<string | null | undefined>,
+): boolean {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  return values.some(
+    (value) => typeof value === 'string' && value.toLowerCase().includes(needle),
+  );
+}
+
+/** 按 key 保持首次出现顺序分组，用于列表按状态 / 凭据等聚合展示。 */
+export function groupRows<T>(
+  rows: T[],
+  keyOf: (row: T) => string,
+): Array<{ key: string; rows: T[] }> {
+  const buckets = new Map<string, T[]>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(row);
+    else buckets.set(key, [row]);
+  }
+  return Array.from(buckets, ([key, grouped]) => ({ key, rows: grouped }));
+}

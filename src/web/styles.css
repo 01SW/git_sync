@@ -1098,14 +1098,14 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* 目标地址跟源地址一样按行内省略号截断：不能用 flex，
+   否则纯文本节点会撑破容器、被硬裁切且没有省略号提示。 */
 .repo-url-target {
-  display: flex;
-  align-items: center;
-  gap: 4px;
   color: var(--text-muted);
 }
 
 .repo-arrow {
+  margin-right: 4px;
   font-family: var(--font-sans);
   color: var(--text-muted);
 }
@@ -3626,5 +3626,182 @@ button:disabled {
   .danger-zone-body {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   N+1. 列表工具栏（搜索 / 筛选 / 分组）与分组行
+   -------------------------------------------------------------------------- */
+.list-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.list-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 200px;
+  min-width: 180px;
+  max-width: 300px;
+}
+
+.list-search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.list-search-input {
+  height: 32px;
+  padding-left: 32px;
+  padding-right: 30px;
+  font-size: 12.5px;
+}
+
+.list-search-clear {
+  position: absolute;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.list-search-clear:hover {
+  background: var(--border);
+  color: var(--text);
+}
+
+.list-filter-select {
+  width: auto;
+  min-width: 84px;
+  max-width: 156px;
+}
+
+.list-group-select .filter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.list-group-icon {
+  color: var(--text-muted);
+}
+
+.list-toolbar-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.list-match-count {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.table tbody tr.group-row td {
+  padding: 7px 16px;
+  background: var(--surface-subtle);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.table tbody tr.group-row:hover td {
+  background: var(--surface-subtle);
+}
+
+.group-row-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.group-row-count {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 46px 20px 52px;
+  text-align: center;
+}
+
+.filter-empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+
+.filter-empty-title {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.filter-empty-hint {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* 设置页每个表单卡片底部的保存操作：滚动时吸附在视口底部，避免漏点保存。 */
+.form-save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0 -20px -20px;
+  padding: 12px 20px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  box-shadow: 0 -6px 16px rgba(16, 24, 40, 0.04);
+}
+
+@media (max-width: 720px) {
+  .list-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .list-toolbar-meta {
+    margin-left: 0;
+  }
+
+  .list-filter-select {
+    max-width: none;
   }
 }

@@ -464,7 +464,7 @@ export function SettingsPage() {
             </div>
           </div>
 
-          <div className="form-row">
+          <div className="form-row form-save-bar">
             <div className="test-email-row">
               <input
                 className="input"
@@ -541,7 +541,7 @@ export function SettingsPage() {
               onChange={(value) => setField('gitTimeoutSeconds', value)}
             />
           </div>
-          <div className="form-row form-row-end">
+          <div className="form-row form-row-end form-save-bar">
             <button type="submit" className="btn btn-primary" disabled={savingSystem}>
               {savingSystem ? (
                 <>

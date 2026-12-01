@@ -1,5 +1,5 @@
-/** Gitea 全盘备份实例列表。 */
-import { useCallback, useEffect, useState } from 'react';
+/** Gitea 全盘备份实例列表（搜索 / 筛选 / 分组）。 */
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ApiError,
@@ -16,14 +16,17 @@ import {
   IconPlay,
   IconPlus,
   IconPower,
+  IconSearch,
   IconServer,
   IconTrash,
 } from '../components/Icons';
+import { ListFilterBar } from '../components/ListFilterBar';
+import type { FilterOption } from '../components/ListFilterBar';
 import { LoadingBlock } from '../components/Spinner';
 import { GiteaInstanceStatusBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
 import { useAppUi, usePolling, useRefreshSignal } from '../hooks';
-import type { GiteaInstanceDto } from '../../shared/types';
+import type { GiteaInstanceDto, GiteaInstanceLastStatus } from '../../shared/types';
 import {
   cn,
   errorMessage,
@@ -31,7 +34,58 @@ import {
   formatRelativeFuture,
   formatRelativeTime,
   formatSizeKb,
+  groupRows,
+  matchesQuery,
 } from '../utils';
+
+const STATUS_OPTIONS: FilterOption[] = [
+  { value: '', label: '全部' },
+  { value: 'success', label: '成功' },
+  { value: 'partial', label: '部分完成' },
+  { value: 'failed', label: '失败' },
+  { value: 'blocked', label: '等待确认' },
+  { value: 'running', label: '备份中' },
+  { value: 'never', label: '从未运行' },
+];
+
+const ENABLED_OPTIONS: FilterOption[] = [
+  { value: '', label: '全部' },
+  { value: 'on', label: '已启用' },
+  { value: 'off', label: '已停用' },
+];
+
+const GROUP_OPTIONS: FilterOption[] = [
+  { value: '', label: '不分组' },
+  { value: 'status', label: '按状态' },
+  { value: 'enabled', label: '按启用' },
+  { value: 'credential', label: '按凭据' },
+];
+
+const STATUS_LABELS: Record<GiteaInstanceLastStatus, string> = {
+  never: '从未运行',
+  running: '备份中',
+  success: '成功',
+  partial: '部分完成',
+  failed: '失败',
+  blocked: '等待确认',
+};
+
+const STATUS_ORDER: GiteaInstanceLastStatus[] = [
+  'failed',
+  'blocked',
+  'partial',
+  'running',
+  'success',
+  'never',
+];
+
+const CREDENTIAL_PREFIX = 'cred:';
+
+function credentialKeyOf(instance: GiteaInstanceDto): string {
+  return instance.tokenCredentialName
+    ? `${CREDENTIAL_PREFIX}${instance.tokenCredentialName}`
+    : 'none';
+}
 
 export function GiteaBackupListPage() {
   const toast = useToast();
@@ -40,6 +94,11 @@ export function GiteaBackupListPage() {
   const [instances, setInstances] = useState<GiteaInstanceDto[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [enabledFilter, setEnabledFilter] = useState('');
+  const [credentialFilter, setCredentialFilter] = useState('');
+  const [groupBy, setGroupBy] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -59,6 +118,99 @@ export function GiteaBackupListPage() {
   }, [load]);
   useRefreshSignal(() => void load());
   usePolling(load, 10000, true);
+
+  const credentialOptions = useMemo<FilterOption[]>(() => {
+    const names = new Set<string>();
+    for (const instance of instances ?? []) {
+      if (instance.tokenCredentialName) names.add(instance.tokenCredentialName);
+    }
+    const sorted = [...names].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
+    return [
+      { value: '', label: '全部' },
+      ...sorted.map((name) => ({ value: `${CREDENTIAL_PREFIX}${name}`, label: name })),
+      { value: 'none', label: '未指定凭据' },
+    ];
+  }, [instances]);
+
+  const filtered = useMemo(() => {
+    return (instances ?? []).filter((instance) => {
+      if (statusFilter && instance.lastStatus !== statusFilter) return false;
+      if (enabledFilter === 'on' && !instance.enabled) return false;
+      if (enabledFilter === 'off' && instance.enabled) return false;
+      if (credentialFilter === 'none' && instance.tokenCredentialName) return false;
+      if (
+        credentialFilter.startsWith(CREDENTIAL_PREFIX) &&
+        credentialKeyOf(instance) !== credentialFilter
+      ) {
+        return false;
+      }
+      return matchesQuery(query, [
+        instance.name,
+        instance.baseUrl,
+        instance.tokenCredentialName,
+        instance.alertEmails,
+        instance.lastMessage,
+      ]);
+    });
+  }, [instances, statusFilter, enabledFilter, credentialFilter, query]);
+
+  const groups = useMemo(() => {
+    if (!groupBy) return [{ key: '', label: '', rows: filtered }];
+
+    const keyOf = (instance: GiteaInstanceDto): string => {
+      switch (groupBy) {
+        case 'status':
+          return instance.lastStatus;
+        case 'enabled':
+          return instance.enabled ? 'on' : 'off';
+        case 'credential':
+          return credentialKeyOf(instance);
+        default:
+          return '';
+      }
+    };
+
+    const labelOf = (key: string): string => {
+      switch (groupBy) {
+        case 'status':
+          return STATUS_LABELS[key as GiteaInstanceLastStatus] ?? key;
+        case 'enabled':
+          return key === 'on' ? '已启用' : '已停用';
+        case 'credential':
+          return key === 'none' ? '未指定凭据' : key.slice(CREDENTIAL_PREFIX.length);
+        default:
+          return key;
+      }
+    };
+
+    const grouped = groupRows(filtered, keyOf).map((group) => ({
+      key: group.key,
+      label: labelOf(group.key),
+      rows: group.rows,
+    }));
+
+    if (groupBy === 'status') {
+      grouped.sort(
+        (a, b) =>
+          STATUS_ORDER.indexOf(a.key as GiteaInstanceLastStatus) -
+          STATUS_ORDER.indexOf(b.key as GiteaInstanceLastStatus),
+      );
+    } else if (groupBy !== 'credential') {
+      grouped.sort((a, b) => a.label.localeCompare(b.label, 'zh-Hans-CN'));
+    }
+
+    return grouped;
+  }, [filtered, groupBy]);
+
+  const filtersActive =
+    query.trim() !== '' || statusFilter !== '' || enabledFilter !== '' || credentialFilter !== '';
+
+  const resetFilters = () => {
+    setQuery('');
+    setStatusFilter('');
+    setEnabledFilter('');
+    setCredentialFilter('');
+  };
 
   const handleRun = async (instance: GiteaInstanceDto) => {
     if (busy) return;
@@ -130,21 +282,118 @@ export function GiteaBackupListPage() {
     }
   };
 
+  const renderRow = (instance: GiteaInstanceDto) => {
+    const running = busy === `run-${instance.id}`;
+    return (
+      <tr key={instance.id}>
+        <td>
+          <Link to={`/gitea/${instance.id}`} className="item-name-link" title={instance.name}>
+            {instance.name}
+          </Link>
+          <span className="item-sub">
+            <span className={cn('status-dot', instance.enabled ? 'is-on' : 'is-off')} />
+            {instance.enabled ? '已启用' : '已停用'}
+            {instance.deletionHold ? ' · 等待确认删除' : ''}
+          </span>
+          <code className="gitea-url" title={instance.baseUrl}>
+            {instance.baseUrl}
+          </code>
+        </td>
+        <td>
+          <div className="gitea-count">
+            <strong>{instance.activeCount}</strong> 纳管
+            <span className="muted-text"> / {instance.repoCount} 总数</span>
+          </div>
+          <span className="item-sub">{formatSizeKb(instance.totalSizeKb)}</span>
+        </td>
+        <td>
+          <div className="gitea-count">
+            <strong>{instance.trashedCount}</strong> 个
+          </div>
+          <span className="item-sub">
+            {instance.pendingPurgeCount > 0
+              ? `${instance.pendingPurgeCount} 个待清理`
+              : '无待清理'}
+          </span>
+        </td>
+        <td>
+          <GiteaInstanceStatusBadge status={instance.lastStatus} />
+        </td>
+        <td>
+          <div className="time-cell">
+            <span className="time-last" title={instance.lastRunAt ?? undefined}>
+              {formatRelativeTime(instance.lastRunAt)}
+            </span>
+            <span className="time-next">
+              {instance.enabled
+                ? `下次 ${formatRelativeFuture(instance.nextRunAt)}`
+                : '已停用'}
+            </span>
+          </div>
+          <span className="item-sub">{formatDailyAt(instance.dailyAt)}</span>
+        </td>
+        <td className="cell-message">
+          <span className="cell-ellipsis" title={instance.lastMessage ?? undefined}>
+            {instance.lastMessage || '—'}
+          </span>
+        </td>
+        <td className="cell-actions">
+          <div className="row-actions">
+            <button
+              type="button"
+              className="btn btn-soft btn-xs"
+              onClick={() => void handleRun(instance)}
+              disabled={running || instance.lastStatus === 'running'}
+            >
+              <IconPlay size={13} />
+              {instance.lastStatus === 'running' ? '运行中' : '备份'}
+            </button>
+            <Link
+              to={`/gitea/${instance.id}`}
+              className="icon-btn"
+              title="查看详情"
+              aria-label="查看详情"
+            >
+              <IconEye size={16} />
+            </Link>
+            <Link
+              to={`/gitea/${instance.id}/edit`}
+              className="icon-btn"
+              title="编辑"
+              aria-label="编辑"
+            >
+              <IconPencil size={15} />
+            </Link>
+            <button
+              type="button"
+              className="icon-btn"
+              title={instance.enabled ? '停用' : '启用'}
+              aria-label={instance.enabled ? '停用' : '启用'}
+              disabled={busy === `toggle-${instance.id}`}
+              onClick={() => void handleToggle(instance)}
+            >
+              <IconPower size={15} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn icon-btn-danger"
+              title="删除配置（保留数据）"
+              aria-label="删除配置"
+              disabled={busy === `delete-${instance.id}`}
+              onClick={() => void handleDelete(instance)}
+            >
+              <IconTrash size={15} />
+            </button>
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
+  const visibleCount = filtered.length;
+
   return (
     <div className="page">
-      <div className="page-heading">
-        <div>
-          <h1 className="page-title">Gitea 全盘备份</h1>
-          <p className="page-subtitle">
-            按天遍历 Gitea 实例的全部仓库，镜像代码、历史、分支与标签；云端删除的仓库先进入回收站，保留期结束后才真正删除。
-          </p>
-        </div>
-        <Link to="/gitea/new" className="btn btn-primary">
-          <IconPlus size={15} />
-          新建备份实例
-        </Link>
-      </div>
-
       {instances === null ? (
         <div className="card">
           {loadError ? (
@@ -183,143 +432,105 @@ export function GiteaBackupListPage() {
               <h2 className="card-title">备份实例</h2>
               <span className="card-count">{instances.length}</span>
             </div>
-            <span className="card-refresh-hint">每 10 秒自动刷新</span>
+            <div className="card-head-actions">
+              <span className="card-refresh-hint">每 10 秒自动刷新</span>
+              <Link to="/gitea/new" className="btn btn-primary btn-sm">
+                <IconPlus size={15} />
+                新建实例
+              </Link>
+            </div>
           </header>
-          <div className="table-wrap">
-            <table className="table gitea-instances-table">
-              <colgroup>
-                <col style={{ width: '18%' }} />
-                <col style={{ width: '12%' }} />
-                <col style={{ width: '10%' }} />
-                <col style={{ width: '12%' }} />
-                <col style={{ width: '14%' }} />
-                <col style={{ width: '14%' }} />
-                <col style={{ width: '20%' }} />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>实例</th>
-                  <th>仓库</th>
-                  <th>回收站</th>
-                  <th>状态</th>
-                  <th>最近 / 下次运行</th>
-                  <th>最近信息</th>
-                  <th className="cell-actions">
-                    <span className="sr-only">操作</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {instances.map((instance) => {
-                  const running = busy === `run-${instance.id}`;
-                  return (
-                    <tr key={instance.id}>
-                      <td>
-                        <Link to={`/gitea/${instance.id}`} className="item-name-link">
-                          {instance.name}
-                        </Link>
-                        <span className="item-sub">
-                          <span className={cn('status-dot', instance.enabled ? 'is-on' : 'is-off')} />
-                          {instance.enabled ? '已启用' : '已停用'}
-                          {instance.deletionHold ? ' · 等待确认删除' : ''}
-                        </span>
-                        <code className="gitea-url" title={instance.baseUrl}>
-                          {instance.baseUrl}
-                        </code>
-                      </td>
-                      <td>
-                        <div className="gitea-count">
-                          <strong>{instance.activeCount}</strong> 纳管
-                          <span className="muted-text"> / {instance.repoCount} 总数</span>
-                        </div>
-                        <span className="item-sub">{formatSizeKb(instance.totalSizeKb)}</span>
-                      </td>
-                      <td>
-                        <div className="gitea-count">
-                          <strong>{instance.trashedCount}</strong> 个
-                        </div>
-                        <span className="item-sub">
-                          {instance.pendingPurgeCount > 0
-                            ? `${instance.pendingPurgeCount} 个待清理`
-                            : '无待清理'}
-                        </span>
-                      </td>
-                      <td>
-                        <GiteaInstanceStatusBadge status={instance.lastStatus} />
-                      </td>
-                      <td>
-                        <div className="time-cell">
-                          <span className="time-last" title={instance.lastRunAt ?? undefined}>
-                            {formatRelativeTime(instance.lastRunAt)}
-                          </span>
-                          <span className="time-next">
-                            {instance.enabled
-                              ? `下次 ${formatRelativeFuture(instance.nextRunAt)}`
-                              : '已停用'}
-                          </span>
-                        </div>
-                        <span className="item-sub">{formatDailyAt(instance.dailyAt)}</span>
-                      </td>
-                      <td className="cell-message">
-                        <span className="cell-ellipsis" title={instance.lastMessage ?? undefined}>
-                          {instance.lastMessage || '—'}
-                        </span>
-                      </td>
-                      <td className="cell-actions">
-                        <div className="row-actions">
-                          <button
-                            type="button"
-                            className="btn btn-soft btn-xs"
-                            onClick={() => void handleRun(instance)}
-                            disabled={running || instance.lastStatus === 'running'}
-                          >
-                            <IconPlay size={13} />
-                            {instance.lastStatus === 'running' ? '运行中' : '备份'}
-                          </button>
-                          <Link
-                            to={`/gitea/${instance.id}`}
-                            className="icon-btn"
-                            title="查看详情"
-                            aria-label="查看详情"
-                          >
-                            <IconEye size={16} />
-                          </Link>
-                          <Link
-                            to={`/gitea/${instance.id}/edit`}
-                            className="icon-btn"
-                            title="编辑"
-                            aria-label="编辑"
-                          >
-                            <IconPencil size={15} />
-                          </Link>
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            title={instance.enabled ? '停用' : '启用'}
-                            aria-label={instance.enabled ? '停用' : '启用'}
-                            disabled={busy === `toggle-${instance.id}`}
-                            onClick={() => void handleToggle(instance)}
-                          >
-                            <IconPower size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="icon-btn icon-btn-danger"
-                            title="删除配置（保留数据）"
-                            aria-label="删除配置"
-                            disabled={busy === `delete-${instance.id}`}
-                            onClick={() => void handleDelete(instance)}
-                          >
-                            <IconTrash size={15} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+
+          <ListFilterBar
+            search={query}
+            onSearchChange={setQuery}
+            placeholder="搜索实例名称、地址或凭据…"
+            filters={[
+              {
+                key: 'status',
+                label: '状态',
+                value: statusFilter,
+                options: STATUS_OPTIONS,
+                onChange: setStatusFilter,
+              },
+              {
+                key: 'enabled',
+                label: '启用',
+                value: enabledFilter,
+                options: ENABLED_OPTIONS,
+                onChange: setEnabledFilter,
+              },
+              {
+                key: 'credential',
+                label: '凭据',
+                value: credentialFilter,
+                options: credentialOptions,
+                onChange: setCredentialFilter,
+              },
+            ]}
+            groupValue={groupBy}
+            groupOptions={GROUP_OPTIONS}
+            onGroupChange={setGroupBy}
+            matched={visibleCount}
+            total={instances.length}
+            active={filtersActive}
+            onReset={resetFilters}
+          />
+
+          {visibleCount === 0 ? (
+            <div className="filter-empty">
+              <span className="filter-empty-icon">
+                <IconSearch size={20} />
+              </span>
+              <p className="filter-empty-title">没有符合条件的备份实例</p>
+              <p className="filter-empty-hint">试试调整关键词或筛选条件。</p>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters}>
+                重置筛选
+              </button>
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="table gitea-instances-table">
+                <colgroup>
+                  <col style={{ width: '18%' }} />
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '10%' }} />
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '14%' }} />
+                  <col style={{ width: '14%' }} />
+                  <col style={{ width: '20%' }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>实例</th>
+                    <th>仓库</th>
+                    <th>回收站</th>
+                    <th>状态</th>
+                    <th>最近 / 下次运行</th>
+                    <th>最近信息</th>
+                    <th className="cell-actions">
+                      <span className="sr-only">操作</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.map((group) => (
+                    <Fragment key={group.key || 'all'}>
+                      {groupBy ? (
+                        <tr className="group-row">
+                          <td colSpan={7}>
+                            <span className="group-row-label">{group.label}</span>
+                            <span className="group-row-count">{group.rows.length}</span>
+                          </td>
+                        </tr>
+                      ) : null}
+                      {group.rows.map(renderRow)}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       )}
     </div>

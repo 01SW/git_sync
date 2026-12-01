@@ -1,5 +1,5 @@
-/** 仪表盘：统计卡 + 同步项列表（10 秒自动刷新，页面隐藏时暂停）。 */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+/** 仪表盘：统计卡 + 同步项列表（搜索 / 筛选 / 分组，10 秒自动刷新，页面隐藏时暂停）。 */
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -24,13 +24,16 @@ import {
   IconPlay,
   IconPlus,
   IconPower,
+  IconSearch,
   IconTrash,
 } from '../components/Icons';
+import { ListFilterBar } from '../components/ListFilterBar';
+import type { FilterOption } from '../components/ListFilterBar';
 import { Skeleton, TableSkeleton } from '../components/Spinner';
 import { ItemStatusBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
 import { useAppUi, usePolling, useRefreshSignal } from '../hooks';
-import type { ItemDto, RunDto, SettingsDto } from '../../shared/types';
+import type { ItemDto, ItemLastStatus, RunDto, SettingsDto } from '../../shared/types';
 import {
   cn,
   errorMessage,
@@ -38,7 +41,61 @@ import {
   formatInterval,
   formatRelativeFuture,
   formatRelativeTime,
+  groupRows,
+  matchesQuery,
 } from '../utils';
+
+const STATUS_OPTIONS: FilterOption[] = [
+  { value: '', label: '全部' },
+  { value: 'success', label: '成功' },
+  { value: 'failed', label: '失败' },
+  { value: 'conflict', label: '冲突' },
+  { value: 'running', label: '运行中' },
+  { value: 'never', label: '从未运行' },
+];
+
+const MODE_OPTIONS: FilterOption[] = [
+  { value: '', label: '全部' },
+  { value: 'sync', label: '仓库同步' },
+  { value: 'mirror', label: '本地备份' },
+];
+
+const ENABLED_OPTIONS: FilterOption[] = [
+  { value: '', label: '全部' },
+  { value: 'on', label: '已启用' },
+  { value: 'off', label: '已停用' },
+];
+
+const GROUP_OPTIONS: FilterOption[] = [
+  { value: '', label: '不分组' },
+  { value: 'status', label: '按状态' },
+  { value: 'mode', label: '按同步模式' },
+  { value: 'enabled', label: '按启用' },
+  { value: 'credential', label: '按凭据' },
+];
+
+const STATUS_LABELS: Record<ItemLastStatus, string> = {
+  never: '从未运行',
+  running: '运行中',
+  success: '成功',
+  failed: '失败',
+  conflict: '冲突',
+};
+
+const STATUS_ORDER: ItemLastStatus[] = ['failed', 'conflict', 'running', 'success', 'never'];
+
+const CREDENTIAL_PREFIX = 'cred:';
+
+function itemMode(item: ItemDto): 'sync' | 'mirror' {
+  return item.targetUrl ? 'sync' : 'mirror';
+}
+
+function credentialKeysOf(item: ItemDto): string[] {
+  const keys: string[] = [];
+  if (item.sourceCredentialName) keys.push(`${CREDENTIAL_PREFIX}${item.sourceCredentialName}`);
+  if (item.targetCredentialName) keys.push(`${CREDENTIAL_PREFIX}${item.targetCredentialName}`);
+  return keys;
+}
 
 function StatCard({
   icon,
@@ -83,6 +140,12 @@ export function DashboardPage() {
   const [runtime, setRuntime] = useState<SettingsDto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [modeFilter, setModeFilter] = useState('');
+  const [enabledFilter, setEnabledFilter] = useState('');
+  const [credentialFilter, setCredentialFilter] = useState('');
+  const [groupBy, setGroupBy] = useState('');
   const { setGlobalError } = useAppUi();
   const toast = useToast();
   const confirm = useConfirm();
@@ -138,6 +201,112 @@ export function DashboardPage() {
       ).length,
     };
   }, [items, runs, runtime]);
+
+  const credentialOptions = useMemo<FilterOption[]>(() => {
+    const names = new Set<string>();
+    for (const item of items ?? []) {
+      if (item.sourceCredentialName) names.add(item.sourceCredentialName);
+      if (item.targetCredentialName) names.add(item.targetCredentialName);
+    }
+    const sorted = [...names].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
+    return [
+      { value: '', label: '全部' },
+      ...sorted.map((name) => ({ value: `${CREDENTIAL_PREFIX}${name}`, label: name })),
+      { value: 'none', label: '未指定凭据' },
+    ];
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    return (items ?? []).filter((item) => {
+      if (statusFilter && item.lastStatus !== statusFilter) return false;
+      if (modeFilter && itemMode(item) !== modeFilter) return false;
+      if (enabledFilter === 'on' && !item.enabled) return false;
+      if (enabledFilter === 'off' && item.enabled) return false;
+      if (credentialFilter === 'none' && credentialKeysOf(item).length > 0) return false;
+      if (
+        credentialFilter.startsWith(CREDENTIAL_PREFIX) &&
+        !credentialKeysOf(item).includes(credentialFilter)
+      ) {
+        return false;
+      }
+      return matchesQuery(query, [
+        item.name,
+        item.sourceUrl,
+        item.targetUrl,
+        item.sourceCredentialName,
+        item.targetCredentialName,
+        item.alertEmails,
+        item.lastMessage,
+      ]);
+    });
+  }, [items, statusFilter, modeFilter, enabledFilter, credentialFilter, query]);
+
+  const groups = useMemo(() => {
+    if (!groupBy) return [{ key: '', label: '', rows: filtered }];
+
+    const keyOf = (item: ItemDto): string => {
+      switch (groupBy) {
+        case 'status':
+          return item.lastStatus;
+        case 'mode':
+          return itemMode(item);
+        case 'enabled':
+          return item.enabled ? 'on' : 'off';
+        case 'credential':
+          return credentialKeysOf(item)[0] ?? 'none';
+        default:
+          return '';
+      }
+    };
+
+    const labelOf = (key: string): string => {
+      switch (groupBy) {
+        case 'status':
+          return STATUS_LABELS[key as ItemLastStatus] ?? key;
+        case 'mode':
+          return key === 'mirror' ? '本地备份' : '仓库同步';
+        case 'enabled':
+          return key === 'on' ? '已启用' : '已停用';
+        case 'credential':
+          return key === 'none' ? '未指定凭据' : key.slice(CREDENTIAL_PREFIX.length);
+        default:
+          return key;
+      }
+    };
+
+    const grouped = groupRows(filtered, keyOf).map((group) => ({
+      key: group.key,
+      label: labelOf(group.key),
+      rows: group.rows,
+    }));
+
+    if (groupBy === 'status') {
+      grouped.sort(
+        (a, b) =>
+          STATUS_ORDER.indexOf(a.key as ItemLastStatus) -
+          STATUS_ORDER.indexOf(b.key as ItemLastStatus),
+      );
+    } else if (groupBy !== 'credential') {
+      grouped.sort((a, b) => a.label.localeCompare(b.label, 'zh-Hans-CN'));
+    }
+
+    return grouped;
+  }, [filtered, groupBy]);
+
+  const filtersActive =
+    query.trim() !== '' ||
+    statusFilter !== '' ||
+    modeFilter !== '' ||
+    enabledFilter !== '' ||
+    credentialFilter !== '';
+
+  const resetFilters = () => {
+    setQuery('');
+    setStatusFilter('');
+    setModeFilter('');
+    setEnabledFilter('');
+    setCredentialFilter('');
+  };
 
   const handleRun = async (item: ItemDto) => {
     if (busy) return;
@@ -208,7 +377,122 @@ export function DashboardPage() {
     }
   };
 
+  const renderRow = (item: ItemDto) => {
+    const runBusy = busy === `run-${item.id}`;
+    const toggleBusy = busy === `toggle-${item.id}`;
+    const isRunning = item.lastStatus === 'running';
+    return (
+      <tr key={item.id}>
+        <td>
+          <Link to={`/items/${item.id}`} className="item-name-link" title={item.name}>
+            {item.name}
+          </Link>
+          <span className="item-sub">
+            <span
+              className={cn('status-dot', item.enabled ? 'is-on' : 'is-off')}
+              aria-hidden="true"
+            />
+            {item.enabled ? '已启用' : '已停用'}
+            {item.consecutiveFailures > 0
+              ? ` · 连续失败 ${item.consecutiveFailures} 次`
+              : ''}
+          </span>
+        </td>
+        <td>
+          <div className="repo-cell">
+            <code className="repo-url" title={item.sourceUrl}>
+              {item.sourceUrl}
+            </code>
+            {item.targetUrl ? (
+              <code className="repo-url repo-url-target" title={item.targetUrl}>
+                <span className="repo-arrow">→</span>
+                {item.targetUrl}
+              </code>
+            ) : (
+              <span className="repo-backup">
+                <IconArchive size={12} />
+                本地备份
+              </span>
+            )}
+          </div>
+        </td>
+        <td className="cell-nowrap">{formatInterval(item.intervalSeconds)}</td>
+        <td>
+          <ItemStatusBadge status={item.lastStatus} />
+        </td>
+        <td>
+          <div className="time-cell">
+            <span className="time-last" title={formatDateTime(item.lastRunAt)}>
+              {formatRelativeTime(item.lastRunAt)}
+            </span>
+            <span
+              className="time-next"
+              title={item.nextRunAt ? formatDateTime(item.nextRunAt) : '未启用调度'}
+            >
+              {item.enabled ? `下次 ${formatRelativeFuture(item.nextRunAt)}` : '已停用'}
+            </span>
+          </div>
+        </td>
+        <td className="cell-message">
+          <span className="cell-ellipsis" title={item.lastMessage ?? undefined}>
+            {item.lastMessage || '—'}
+          </span>
+        </td>
+        <td className="cell-actions">
+          <div className="row-actions">
+            <button
+              type="button"
+              className="btn btn-soft btn-xs"
+              onClick={() => void handleRun(item)}
+              disabled={runBusy || isRunning}
+              title={isRunning ? '该同步项正在运行中' : '立即同步'}
+            >
+              <IconPlay size={13} />
+              {isRunning ? '运行中' : '同步'}
+            </button>
+            <Link
+              to={`/items/${item.id}`}
+              className="icon-btn"
+              title="查看详情"
+              aria-label="查看详情"
+            >
+              <IconEye size={16} />
+            </Link>
+            <Link
+              to={`/items/${item.id}/edit`}
+              className="icon-btn"
+              title="编辑"
+              aria-label="编辑"
+            >
+              <IconPencil size={15} />
+            </Link>
+            <button
+              type="button"
+              className="icon-btn"
+              title={item.enabled ? '停用' : '启用'}
+              aria-label={item.enabled ? '停用' : '启用'}
+              disabled={toggleBusy}
+              onClick={() => void handleToggle(item)}
+            >
+              <IconPower size={15} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn icon-btn-danger"
+              title="删除"
+              aria-label="删除"
+              onClick={() => void handleDelete(item)}
+            >
+              <IconTrash size={15} />
+            </button>
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
   const loadingFirstScreen = items === null;
+  const visibleCount = loadingFirstScreen ? 0 : filtered.length;
 
   return (
     <div className="page">
@@ -271,6 +555,51 @@ export function DashboardPage() {
           </div>
         </header>
 
+        {!loadingFirstScreen && items.length > 0 ? (
+          <ListFilterBar
+            search={query}
+            onSearchChange={setQuery}
+            placeholder="搜索名称、地址或凭据…"
+            filters={[
+              {
+                key: 'status',
+                label: '状态',
+                value: statusFilter,
+                options: STATUS_OPTIONS,
+                onChange: setStatusFilter,
+              },
+              {
+                key: 'mode',
+                label: '模式',
+                value: modeFilter,
+                options: MODE_OPTIONS,
+                onChange: setModeFilter,
+              },
+              {
+                key: 'enabled',
+                label: '启用',
+                value: enabledFilter,
+                options: ENABLED_OPTIONS,
+                onChange: setEnabledFilter,
+              },
+              {
+                key: 'credential',
+                label: '凭据',
+                value: credentialFilter,
+                options: credentialOptions,
+                onChange: setCredentialFilter,
+              },
+            ]}
+            groupValue={groupBy}
+            groupOptions={GROUP_OPTIONS}
+            onGroupChange={setGroupBy}
+            matched={visibleCount}
+            total={items.length}
+            active={filtersActive}
+            onReset={resetFilters}
+          />
+        ) : null}
+
         {loadingFirstScreen ? (
           loadError ? (
             <LoadError message={loadError} onRetry={() => void load()} />
@@ -317,6 +646,17 @@ export function DashboardPage() {
               </Link>
             }
           />
+        ) : visibleCount === 0 ? (
+          <div className="filter-empty">
+            <span className="filter-empty-icon">
+              <IconSearch size={20} />
+            </span>
+            <p className="filter-empty-title">没有符合条件的同步项</p>
+            <p className="filter-empty-hint">试试调整关键词或筛选条件。</p>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters}>
+              重置筛选
+            </button>
+          </div>
         ) : (
           <div className="table-wrap">
             <table className="table items-table">
@@ -343,119 +683,19 @@ export function DashboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((item) => {
-                  const runBusy = busy === `run-${item.id}`;
-                  const toggleBusy = busy === `toggle-${item.id}`;
-                  const isRunning = item.lastStatus === 'running';
-                  return (
-                    <tr key={item.id}>
-                      <td>
-                        <Link to={`/items/${item.id}`} className="item-name-link">
-                          {item.name}
-                        </Link>
-                        <span className="item-sub">
-                          <span
-                            className={cn('status-dot', item.enabled ? 'is-on' : 'is-off')}
-                            aria-hidden="true"
-                          />
-                          {item.enabled ? '已启用' : '已停用'}
-                          {item.consecutiveFailures > 0
-                            ? ` · 连续失败 ${item.consecutiveFailures} 次`
-                            : ''}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="repo-cell">
-                          <code className="repo-url" title={item.sourceUrl}>
-                            {item.sourceUrl}
-                          </code>
-                          {item.targetUrl ? (
-                            <code className="repo-url repo-url-target" title={item.targetUrl}>
-                              <span className="repo-arrow">→</span>
-                              {item.targetUrl}
-                            </code>
-                          ) : (
-                            <span className="repo-backup">
-                              <IconArchive size={12} />
-                              本地备份
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="cell-nowrap">{formatInterval(item.intervalSeconds)}</td>
-                      <td>
-                        <ItemStatusBadge status={item.lastStatus} />
-                      </td>
-                      <td>
-                        <div className="time-cell">
-                          <span className="time-last" title={formatDateTime(item.lastRunAt)}>
-                            {formatRelativeTime(item.lastRunAt)}
-                          </span>
-                          <span
-                            className="time-next"
-                            title={item.nextRunAt ? formatDateTime(item.nextRunAt) : '未启用调度'}
-                          >
-                            {item.enabled ? `下次 ${formatRelativeFuture(item.nextRunAt)}` : '已停用'}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="cell-message">
-                        <span className="cell-ellipsis" title={item.lastMessage ?? undefined}>
-                          {item.lastMessage || '—'}
-                        </span>
-                      </td>
-                                            <td className="cell-actions">
-                        <div className="row-actions">
-                          <button
-                            type="button"
-                            className="btn btn-soft btn-xs"
-                            onClick={() => void handleRun(item)}
-                            disabled={runBusy || isRunning}
-                            title={isRunning ? '该同步项正在运行中' : '立即同步'}
-                          >
-                            <IconPlay size={13} />
-                            {isRunning ? '运行中' : '同步'}
-                          </button>
-                          <Link
-                            to={`/items/${item.id}`}
-                            className="icon-btn"
-                            title="查看详情"
-                            aria-label="查看详情"
-                          >
-                            <IconEye size={16} />
-                          </Link>
-                          <Link
-                            to={`/items/${item.id}/edit`}
-                            className="icon-btn"
-                            title="编辑"
-                            aria-label="编辑"
-                          >
-                            <IconPencil size={15} />
-                          </Link>
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            title={item.enabled ? '停用' : '启用'}
-                            aria-label={item.enabled ? '停用' : '启用'}
-                            disabled={toggleBusy}
-                            onClick={() => void handleToggle(item)}
-                          >
-                            <IconPower size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="icon-btn icon-btn-danger"
-                            title="删除"
-                            aria-label="删除"
-                            onClick={() => void handleDelete(item)}
-                          >
-                            <IconTrash size={15} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {groups.map((group) => (
+                  <Fragment key={group.key || 'all'}>
+                    {groupBy ? (
+                      <tr className="group-row">
+                        <td colSpan={7}>
+                          <span className="group-row-label">{group.label}</span>
+                          <span className="group-row-count">{group.rows.length}</span>
+                        </td>
+                      </tr>
+                    ) : null}
+                    {group.rows.map(renderRow)}
+                  </Fragment>
+                ))}
               </tbody>
             </table>
           </div>

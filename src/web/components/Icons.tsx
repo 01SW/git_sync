@@ -358,6 +358,25 @@ export function IconCopy(props: IconProps) {
   );
 }
 
+export function IconSearch(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="10.8" cy="10.8" r="6.4" />
+      <path d="m15.6 15.6 3.9 3.9" />
+    </Svg>
+  );
+}
+
+export function IconGroup(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="m12 3 8.4 4.6L12 12.2 3.6 7.6 12 3Z" />
+      <path d="m4.4 12.3 7.6 4.2 7.6-4.2" />
+      <path d="m4.4 16.7 7.6 4.2 7.6-4.2" />
+    </Svg>
+  );
+}
+
 export function IconEyeOff(props: IconProps) {
   return (
     <Svg {...props}>

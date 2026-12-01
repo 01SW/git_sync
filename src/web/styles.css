@@ -1060,7 +1060,7 @@ button:disabled {
 /* 同步项表格（固定列宽，保证 1280 宽度下信息密度稳定） */
 .items-table {
   table-layout: fixed;
-  min-width: 940px;
+  min-width: 900px;
 }
 
 .items-table td {
@@ -2894,7 +2894,8 @@ button:disabled {
   }
 }
 
-@media (max-width: 899px) {
+/* 1024 及以下：侧边栏收成抽屉，把宽度让给内容区（表格在 900 左右才不至于横向滚动） */
+@media (max-width: 1024px) {
   .sidebar {
     width: 264px;
     transform: translateX(-100%);
@@ -2944,6 +2945,9 @@ button:disabled {
     margin: 12px 16px 0;
   }
 
+}
+
+@media (max-width: 899px) {
   .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

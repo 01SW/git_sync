@@ -90,24 +90,104 @@ docker compose down -v              # ⚠️ 删除容器同时删除数据卷�
 
 > 宿主 8080 被占用时，在 `.env` 里改 `PORT=8090` 即可（容器内始终监听 8080，仅映射宿主端口变化）。
 
-### 手动 Docker 部署（不使用 Compose）
+### 从 Docker Hub 部署（NAS / 免构建）
+
+镜像已发布到 Docker Hub：**[`ws01/git-sync:latest`](https://hub.docker.com/r/ws01/git-sync)**（仅 `linux/amd64`，
+约 786 MB）。仓库提供 `docker-compose.hub.yml`，在 NAS 上直接拉取运行，不需要 Node/pnpm 或源码编译：
 
 ```bash
-# 构建镜像
-docker build -f docker/Dockerfile -t git-sync:latest .
+# 把 docker-compose.hub.yml 和 .env.example 拷到 NAS 的同一目录
+cp .env.example .env                        # 可选：设置 PORT / TZ / ADMIN_PASSWORD
+docker compose -f docker-compose.hub.yml up -d
+docker compose -f docker-compose.hub.yml ps  # 状态显示 healthy 即就绪
+```
 
-# 运行（命名卷持久化 /data；也可用 -v $PWD/data:/data 绑定挂载，注意 uid 1000 权限）
-docker volume create git-sync-data
-docker run -d --name git-sync --restart unless-stopped \
+浏览器打开 `http://<NAS-IP>:8080`，首次访问按提示设置管理员密码。
+
+NAS 部署常见问题：
+
+- **端口冲突**：群晖等设备的 8080 常被占用，在 `.env` 里设 `PORT=8090` 后重新 `up -d`。
+- **数据持久化**：默认用命名卷 `git-sync-data`，无需处理权限。若改成绑定挂载
+  （`- ./data:/data`），宿主目录必须属于 uid `1000`（容器内 `node` 用户），否则写入失败：
+  `sudo chown -R 1000:1000 ./data`。
+- **更新镜像**：`docker compose -f docker-compose.hub.yml pull && docker compose -f docker-compose.hub.yml up -d`。
+- **HTTPS 反代**：用 Nginx/Caddy 终止 TLS 时设置 `COOKIE_SECURE=true`、`TRUST_PROXY=true`。
+- **仅 amd64**：ARM 架构 NAS 无法直接运行该镜像，需自行构建 arm64 版本（见下文“发布镜像”）。
+
+不想用 Compose 也可以直接 `docker run`，见下一节；完整部署说明（备份、反向代理、NAS 专项、排障）
+见 **[docs/DEPLOY.md](docs/DEPLOY.md)**。
+
+#### 发布镜像（维护者）
+
+```bash
+docker login                                   # 用户名 ws01
+docker build -f docker/Dockerfile -t ws01/git-sync:latest .
+docker push ws01/git-sync:latest
+```
+
+如需固定版本便于回滚，可额外打版本标签（`-t ws01/git-sync:0.1.0`）并一并推送。
+
+### 使用 docker run 部署（不使用 Compose）
+
+从 Docker Hub 直接拉取运行，一条命令即可（命名卷会自动创建，无需手动 `docker volume create`）：
+
+```bash
+docker run -d \
+  --name git-sync \
+  --restart unless-stopped \
   -p 8080:8080 \
-  -e ADMIN_PASSWORD='change-me-please' \
   -e TZ=Asia/Shanghai \
   -v git-sync-data:/data \
-  git-sync:latest
+  ws01/git-sync:latest
 
-curl -fsS http://127.0.0.1:8080/api/health   # 健康检查
+curl -fsS http://127.0.0.1:8080/api/health   # 健康检查，返回 {"ok":true,...}
 docker logs -f git-sync                       # 日志
 ```
+
+预置管理员密码（不设则首次访问在网页里设置）：
+
+```bash
+docker run -d --name git-sync --restart unless-stopped \
+  -p 8080:8080 \
+  -e TZ=Asia/Shanghai \
+  -e ADMIN_PASSWORD='换成你的强密码' \
+  -v git-sync-data:/data \
+  ws01/git-sync:latest
+```
+
+> ⚠️ 变量多时可用 `--env-file`，但**不要直接传 `.env.example`**：其中的 `DATA_DIR=./data` 会让容器
+> 启动失败（`EACCES ... mkdir '/app/data'`）。自定义 env 文件里要写 `DATA_DIR=/data`，详见
+> [docs/DEPLOY.md](docs/DEPLOY.md#用-env-file-传入变量)。
+
+绑定挂载到 NAS 共享目录时，宿主目录属主必须是 uid `1000`（容器内 `node` 用户）：
+
+```bash
+mkdir -p /volume1/docker/git-sync/data
+sudo chown -R 1000:1000 /volume1/docker/git-sync/data
+docker run -d --name git-sync --restart unless-stopped -p 8080:8080 \
+  -e TZ=Asia/Shanghai \
+  -v /volume1/docker/git-sync/data:/data \
+  ws01/git-sync:latest
+```
+
+升级（数据卷保留，不受影响）：
+
+```bash
+docker pull ws01/git-sync:latest
+docker stop git-sync && docker rm git-sync
+# 再执行上面的 docker run 命令
+```
+
+从源码构建后运行：
+
+```bash
+docker build -f docker/Dockerfile -t ws01/git-sync:latest .
+docker run -d --name git-sync --restart unless-stopped \
+  -p 8080:8080 -e TZ=Asia/Shanghai -v git-sync-data:/data \
+  ws01/git-sync:latest
+```
+
+> 完整的部署方式、数据备份、反向代理、NAS 专项与故障排查见 **[docs/DEPLOY.md](docs/DEPLOY.md)**。
 
 ## 本地开发
 
@@ -249,10 +329,13 @@ $DATA_DIR/
 src/shared/        前后端共享类型与 Zod 校验
 src/server/        Fastify 后端：routes / services（队列·调度·邮件）/ git（引擎）/ db / security
 src/web/           React 管理界面（Vite root，构建到 dist/web）
+src/web/public/    站点图标（favicon.svg / favicon.ico / apple-touch-icon.png / icon-192·512.png）、
+                   PWA manifest、首屏主题脚本，构建时原样复制到 dist/web
 test/              单元/接口/端到端/真实双 Gitea 测试
-docs/              设计、API、目录布局、核验报告、界面截图
+docs/              设计、API、目录布局、核验报告、界面截图、部署指南
 docker/Dockerfile  多阶段构建（编译 → 运行时 git/openssh + 生产依赖）
-docker-compose.yml 一键部署（命名卷 git-sync-data → /data）
+docker-compose.yml 一键部署（本地构建，命名卷 git-sync-data → /data）
+docker-compose.hub.yml 从 Docker Hub 拉取部署（NAS 免构建，镜像 ws01/git-sync:latest）
 dist/              构建产物（server/index.js + web/），不入库
 data/              本地开发默认数据目录，不入库（可用 DATA_DIR 覆盖）
 ```

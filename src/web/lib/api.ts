@@ -20,6 +20,7 @@ import type {
   GiteaRepoDetailDto,
   GiteaRepoDto,
   GiteaRunDto,
+  RunActivityPointDto,
   GiteaTestResult,
   ItemDto,
   ItemInput,
@@ -319,6 +320,14 @@ export function deleteCredential(
 /* ------------------------------------------------------------------ */
 /* 设置                                                                */
 /* ------------------------------------------------------------------ */
+
+export function getRunActivity(
+  days = 7,
+): Promise<{ days: number; points: RunActivityPointDto[] }> {
+  return request<{ days: number; points: RunActivityPointDto[] }>(
+    `/api/runs/activity${query({ days })}`,
+  );
+}
 
 export function getSettings(): Promise<SettingsDto> {
   return request<SettingsDto>('/api/settings');

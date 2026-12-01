@@ -74,6 +74,41 @@ describe('运行记录 API', () => {
     return new Date(Date.now() - minutesAgo * 60_000).toISOString();
   }
 
+  it('按天汇总最近 N 天的运行与失败次数', async () => {
+    const now = new Date();
+    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const yesterday = new Date(today.getTime() - 24 * 3600 * 1000);
+    const old = new Date(today.getTime() - 20 * 24 * 3600 * 1000);
+
+    seedRun('success', { startedAt: new Date(today.getTime() + 3600_000).toISOString() });
+    seedRun('failed', { startedAt: new Date(today.getTime() + 2 * 3600_000).toISOString() });
+    seedRun('conflict', { startedAt: new Date(today.getTime() + 3 * 3600_000).toISOString() });
+    seedRun('success', { startedAt: new Date(yesterday.getTime() + 3600_000).toISOString() });
+    seedRun('failed', { startedAt: old.toISOString() });
+
+    const response = await h.app.inject({
+      method: 'GET',
+      url: '/api/runs/activity?days=7',
+      headers: authHeaders(cookie),
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as {
+      days: number;
+      points: Array<{ date: string; total: number; failed: number }>;
+    };
+    expect(body.days).toBe(7);
+    expect(body.points).toHaveLength(7);
+
+    const todayKey = today.toISOString().slice(0, 10);
+    const yesterdayKey = yesterday.toISOString().slice(0, 10);
+    const todayPoint = body.points.find((point) => point.date === todayKey)!;
+    const yesterdayPoint = body.points.find((point) => point.date === yesterdayKey)!;
+    expect(todayPoint).toEqual({ date: todayKey, total: 3, failed: 2 });
+    expect(yesterdayPoint).toEqual({ date: yesterdayKey, total: 1, failed: 0 });
+    // 20 天前的运行不在窗口内
+    expect(body.points.reduce((sum, point) => sum + point.total, 0)).toBe(4);
+  });
+
   it('列表按开始时间倒序、不含 log、支持筛选与分页', async () => {
     const olderSuccess = seedRun('success', { startedAt: iso(30), summary: '较早的成功' });
     const newerFailed = seedRun('failed', { startedAt: iso(10), summary: '较新的失败' });

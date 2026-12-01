@@ -4277,3 +4277,194 @@ a.stat-card:hover {
     animation: none;
   }
 }
+
+.text-danger {
+  color: var(--danger) !important;
+}
+
+/* 仪表盘「最近 N 天运行」趋势条 */
+.activity-card {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 16px 20px;
+}
+
+.activity-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex-shrink: 0;
+  min-width: 168px;
+}
+
+.activity-summary {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.activity-summary strong {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-dot {
+  margin: 0 5px;
+}
+
+.activity-bars {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  align-items: flex-end;
+  min-width: 0;
+}
+
+.activity-col {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.activity-track {
+  display: flex;
+  flex-direction: column-reverse;
+  height: 56px;
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.activity-ok,
+.activity-failed {
+  display: block;
+  width: 100%;
+  transition: height 0.2s ease;
+}
+
+.activity-ok {
+  background: var(--success);
+  opacity: 0.75;
+}
+
+.activity-failed {
+  background: var(--danger);
+  opacity: 0.85;
+}
+
+.activity-empty {
+  height: 2px;
+  background: var(--border-strong);
+}
+
+.activity-col:hover .activity-ok {
+  opacity: 1;
+}
+
+.activity-date {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 899px) {
+  .activity-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .activity-head {
+    min-width: 0;
+  }
+
+  .activity-bars {
+    gap: 6px;
+  }
+}
+
+/* 列表：行选择、批量操作条、吸顶表头 */
+.cell-check {
+  width: 38px;
+  padding-right: 0 !important;
+  text-align: center;
+}
+
+.row-checkbox {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.row-checkbox:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.table tbody tr.is-selected {
+  background: var(--primary-soft);
+}
+
+.table tbody tr.is-selected:hover {
+  background: var(--primary-soft-hover);
+}
+
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 9px 20px;
+  border-bottom: 1px solid var(--primary-border);
+  background: var(--primary-soft);
+  animation: fade-in 0.14s ease;
+}
+
+.bulk-count {
+  font-size: 12.5px;
+  color: var(--primary-text);
+}
+
+.bulk-count strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bulk-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bulk-bar .btn-secondary {
+  background: var(--surface);
+}
+
+/* 长列表：表格区域内部滚动，表头吸顶 */
+.table-card > .table-wrap {
+  max-height: calc(100vh - 300px);
+  overflow: auto;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+@media (max-width: 1024px) {
+  .table-card > .table-wrap {
+    max-height: none;
+  }
+}

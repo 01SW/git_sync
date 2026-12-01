@@ -362,6 +362,24 @@ export class RunStore {
     return { total: num(totalRow?.c), runs: rows.map(mapRun) };
   }
 
+  /** 按 UTC 日期聚合运行次数与失败次数，用于仪表盘趋势条。 */
+  dailyActivity(fromIso: string, toIso: string): Array<{ day: string; total: number; failed: number }> {
+    const rows = this.db
+      .prepare(
+        `SELECT date(started_at) AS day,
+                COUNT(*) AS total,
+                SUM(CASE WHEN status IN ('failed', 'conflict') THEN 1 ELSE 0 END) AS failed
+         FROM runs WHERE started_at >= ? AND started_at < ?
+         GROUP BY day ORDER BY day ASC`,
+      )
+      .all(fromIso, toIso) as Row[];
+    return rows.map((row) => ({
+      day: str(row.day),
+      total: num(row.total),
+      failed: num(row.failed),
+    }));
+  }
+
   deleteOlderThan(cutoffIso: string): number {
     const result = this.db.prepare('DELETE FROM runs WHERE started_at < ?').run(cutoffIso);
     return Number(result.changes);

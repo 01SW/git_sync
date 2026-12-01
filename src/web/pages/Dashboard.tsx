@@ -1,10 +1,11 @@
 /** 仪表盘：统计卡 + 同步项列表（搜索 / 筛选 / 分组，10 秒自动刷新，页面隐藏时暂停）。 */
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ApiError,
   deleteItem,
+  getRunActivity,
   getSettings,
   listItems,
   listRuns,
@@ -28,13 +29,20 @@ import {
   IconTrash,
 } from '../components/Icons';
 import { ListFilterBar } from '../components/ListFilterBar';
+import { Pagination } from '../components/Pagination';
 import { RowMenu } from '../components/RowMenu';
 import type { FilterOption } from '../components/ListFilterBar';
 import { Skeleton, TableSkeleton } from '../components/Spinner';
 import { ItemStatusBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
 import { useAppUi, usePolling, useRefreshSignal } from '../hooks';
-import type { ItemDto, ItemLastStatus, RunDto, SettingsDto } from '../../shared/types';
+import type {
+  ItemDto,
+  ItemLastStatus,
+  RunActivityPointDto,
+  RunDto,
+  SettingsDto,
+} from '../../shared/types';
 import {
   cn,
   errorMessage,
@@ -87,6 +95,8 @@ const STATUS_LABELS: Record<ItemLastStatus, string> = {
 const STATUS_ORDER: ItemLastStatus[] = ['failed', 'conflict', 'running', 'success', 'never'];
 
 const CREDENTIAL_PREFIX = 'cred:';
+
+const PAGE_SIZE = 20;
 
 function itemMode(item: ItemDto): 'sync' | 'mirror' {
   return item.targetUrl ? 'sync' : 'mirror';
@@ -155,6 +165,57 @@ function StatCard({
   return <div className="card stat-card">{body}</div>;
 }
 
+function ActivityCard({ points }: { points: RunActivityPointDto[] }) {
+  if (points.length === 0) return null;
+  const max = Math.max(1, ...points.map((point) => point.total));
+  const total = points.reduce((sum, point) => sum + point.total, 0);
+  const failed = points.reduce((sum, point) => sum + point.failed, 0);
+  const rate = total > 0 ? Math.round((failed / total) * 100) : 0;
+  return (
+    <section className="card activity-card">
+      <div className="activity-head">
+        <h2 className="card-title">最近 {points.length} 天运行</h2>
+        <p className="activity-summary">
+          共 <strong>{total}</strong> 次
+          <span className="activity-dot" aria-hidden="true">
+            ·
+          </span>
+          失败 <strong className={failed > 0 ? 'text-danger' : undefined}>{failed}</strong> 次
+          {total > 0 ? `（${rate}%）` : ''}
+        </p>
+      </div>
+      <div
+        className="activity-bars"
+        role="img"
+        aria-label={`最近 ${points.length} 天共 ${total} 次运行，失败 ${failed} 次`}
+      >
+        {points.map((point) => {
+          const okHeight = ((point.total - point.failed) / max) * 100;
+          const failHeight = (point.failed / max) * 100;
+          return (
+            <div
+              className="activity-col"
+              key={point.date}
+              title={`${point.date}：${point.total} 次运行${point.failed > 0 ? `，失败 ${point.failed} 次` : ''}`}
+            >
+              <div className="activity-track">
+                {point.failed > 0 ? (
+                  <span className="activity-failed" style={{ height: `${failHeight}%` }} />
+                ) : null}
+                {point.total - point.failed > 0 ? (
+                  <span className="activity-ok" style={{ height: `${okHeight}%` }} />
+                ) : null}
+                {point.total === 0 ? <span className="activity-empty" /> : null}
+              </div>
+              <span className="activity-date">{point.date.slice(5).replace('-', '/')}</span>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function StatSkeleton() {
   return (
     <div className="card stat-card">
@@ -171,6 +232,7 @@ export function DashboardPage() {
   const [items, setItems] = useState<ItemDto[] | null>(null);
   const [runs, setRuns] = useState<RunDto[]>([]);
   const [runtime, setRuntime] = useState<SettingsDto | null>(null);
+  const [activity, setActivity] = useState<RunActivityPointDto[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -179,20 +241,25 @@ export function DashboardPage() {
   const [enabledFilter, setEnabledFilter] = useState('');
   const [credentialFilter, setCredentialFilter] = useState('');
   const [groupBy, setGroupBy] = useState('');
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<Set<number>>(() => new Set());
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
   const { setGlobalError } = useAppUi();
   const toast = useToast();
   const confirm = useConfirm();
 
   const load = useCallback(async () => {
     try {
-      const [itemsResponse, runsResponse, settingsResponse] = await Promise.all([
+      const [itemsResponse, runsResponse, settingsResponse, activityResponse] = await Promise.all([
         listItems(),
         listRuns({ limit: 200 }).catch(() => null),
         getSettings().catch(() => null),
+        getRunActivity(7).catch(() => null),
       ]);
       setItems(itemsResponse.items);
       setRuns(runsResponse?.runs ?? []);
       setRuntime(settingsResponse);
+      setActivity(activityResponse?.points ?? []);
       setLoadError(null);
       setGlobalError(null);
     } catch (error) {
@@ -276,8 +343,18 @@ export function DashboardPage() {
     });
   }, [items, statusFilter, modeFilter, enabledFilter, credentialFilter, query]);
 
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+
+  const pageRows = useMemo(
+    () =>
+      groupBy
+        ? filtered
+        : filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [filtered, groupBy, page],
+  );
+
   const groups = useMemo(() => {
-    if (!groupBy) return [{ key: '', label: '', rows: filtered }];
+    if (!groupBy) return [{ key: '', label: '', rows: pageRows }];
 
     const keyOf = (item: ItemDto): string => {
       switch (groupBy) {
@@ -309,7 +386,7 @@ export function DashboardPage() {
       }
     };
 
-    const grouped = groupRows(filtered, keyOf).map((group) => ({
+    const grouped = groupRows(pageRows, keyOf).map((group) => ({
       key: group.key,
       label: labelOf(group.key),
       rows: group.rows,
@@ -326,7 +403,35 @@ export function DashboardPage() {
     }
 
     return grouped;
-  }, [filtered, groupBy]);
+  }, [pageRows, groupBy]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, statusFilter, modeFilter, enabledFilter, credentialFilter, groupBy]);
+
+  useEffect(() => {
+    if (page > pageCount) setPage(pageCount);
+  }, [page, pageCount]);
+
+  // 删除后把已经不在列表里的选中项清掉
+  useEffect(() => {
+    setSelected((current) => {
+      if (current.size === 0) return current;
+      const ids = new Set((items ?? []).map((item) => item.id));
+      const next = new Set([...current].filter((id) => ids.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [items]);
+
+  const allVisibleSelected =
+    pageRows.length > 0 && pageRows.every((item) => selected.has(item.id));
+  const someVisibleSelected = pageRows.some((item) => selected.has(item.id));
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someVisibleSelected && !allVisibleSelected;
+    }
+  }, [someVisibleSelected, allVisibleSelected]);
 
   const filtersActive =
     query.trim() !== '' ||
@@ -345,6 +450,86 @@ export function DashboardPage() {
     setModeFilter('');
     setEnabledFilter('');
     setCredentialFilter('');
+  };
+
+  const toggleSelect = (id: number) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (allVisibleSelected) {
+        for (const item of pageRows) next.delete(item.id);
+      } else {
+        for (const item of pageRows) next.add(item.id);
+      }
+      return next;
+    });
+  };
+
+  const clearSelection = () => setSelected(new Set());
+
+  const handleBulkEnabled = async (enabled: boolean) => {
+    if (busy) return;
+    const targets = (items ?? []).filter(
+      (item) => selected.has(item.id) && item.enabled !== enabled,
+    );
+    if (targets.length === 0) {
+      toast.info(`选中的同步项已经全部${enabled ? '启用' : '停用'}`);
+      return;
+    }
+    setBusy('bulk');
+    try {
+      for (const item of targets) {
+        await toggleItem(item.id);
+      }
+      toast.success(`已${enabled ? '启用' : '停用'} ${targets.length} 个同步项`);
+      clearSelection();
+      await load();
+    } catch (error) {
+      toast.error(errorMessage(error));
+      await load();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (busy) return;
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    const confirmed = await confirm({
+      title: '批量删除同步项',
+      message: (
+        <>
+          确定删除选中的 <strong>{ids.length}</strong> 个同步项吗？它们的运行记录与本地仓库数据都会一并删除，
+          且不可恢复。
+        </>
+      ),
+      confirmText: `删除 ${ids.length} 项`,
+      danger: true,
+    });
+    if (!confirmed) return;
+    setBusy('bulk');
+    try {
+      for (const id of ids) {
+        await deleteItem(id);
+      }
+      toast.success(`已删除 ${ids.length} 个同步项`);
+      clearSelection();
+      await load();
+    } catch (error) {
+      toast.error(errorMessage(error));
+      await load();
+    } finally {
+      setBusy(null);
+    }
   };
 
   const handleRun = async (item: ItemDto) => {
@@ -420,8 +605,18 @@ export function DashboardPage() {
     const runBusy = busy === `run-${item.id}`;
     const toggleBusy = busy === `toggle-${item.id}`;
     const isRunning = item.lastStatus === 'running';
+    const checked = selected.has(item.id);
     return (
-      <tr key={item.id}>
+      <tr key={item.id} className={cn(checked && 'is-selected')}>
+        <td className="cell-check">
+          <input
+            type="checkbox"
+            className="row-checkbox"
+            checked={checked}
+            onChange={() => toggleSelect(item.id)}
+            aria-label={`选择 ${item.name}`}
+          />
+        </td>
         <td>
           <Link to={`/items/${item.id}`} className="item-name-link" title={item.name}>
             {item.name}
@@ -586,6 +781,8 @@ export function DashboardPage() {
         )}
       </div>
 
+      <ActivityCard points={activity} />
+
       <section className="card table-card">
         <header className="card-head">
           <div className="card-head-text">
@@ -649,6 +846,48 @@ export function DashboardPage() {
           />
         ) : null}
 
+        {selected.size > 0 ? (
+          <div className="bulk-bar">
+            <span className="bulk-count">
+              已选 <strong>{selected.size}</strong> 项
+            </span>
+            <div className="bulk-actions">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busy === 'bulk'}
+                onClick={() => void handleBulkEnabled(true)}
+              >
+                启用
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busy === 'bulk'}
+                onClick={() => void handleBulkEnabled(false)}
+              >
+                停用
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger-ghost btn-sm"
+                disabled={busy === 'bulk'}
+                onClick={() => void handleBulkDelete()}
+              >
+                删除
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={busy === 'bulk'}
+                onClick={clearSelection}
+              >
+                取消选择
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {loadingFirstScreen ? (
           loadError ? (
             <LoadError message={loadError} onRetry={() => void load()} />
@@ -656,16 +895,20 @@ export function DashboardPage() {
             <div className="table-wrap">
               <table className="table items-table">
                 <colgroup>
-                  <col style={{ width: '14%' }} />
-                  <col style={{ width: '24%' }} />
+                  <col style={{ width: '3%' }} />
+                  <col style={{ width: '13%' }} />
+                  <col style={{ width: '22%' }} />
                   <col style={{ width: '8%' }} />
                   <col style={{ width: '10%' }} />
                   <col style={{ width: '12%' }} />
-                  <col style={{ width: '12%' }} />
-                  <col style={{ width: '20%' }} />
+                  <col style={{ width: '11%' }} />
+                  <col style={{ width: '21%' }} />
                 </colgroup>
                 <thead>
                   <tr>
+                    <th className="cell-check">
+                      <span className="sr-only">选择</span>
+                    </th>
                     <th>名称</th>
                     <th>仓库</th>
                     <th>间隔</th>
@@ -678,7 +921,7 @@ export function DashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  <TableSkeleton rows={5} columns={7} />
+                  <TableSkeleton rows={5} columns={8} />
                 </tbody>
               </table>
             </div>
@@ -710,16 +953,27 @@ export function DashboardPage() {
           <div className="table-wrap">
             <table className="table items-table">
               <colgroup>
-                <col style={{ width: '14%' }} />
-                <col style={{ width: '24%' }} />
+                <col style={{ width: '3%' }} />
+                <col style={{ width: '13%' }} />
+                <col style={{ width: '22%' }} />
                 <col style={{ width: '8%' }} />
                 <col style={{ width: '10%' }} />
                 <col style={{ width: '12%' }} />
-                <col style={{ width: '12%' }} />
-                <col style={{ width: '20%' }} />
+                <col style={{ width: '11%' }} />
+                <col style={{ width: '21%' }} />
               </colgroup>
               <thead>
                 <tr>
+                  <th className="cell-check">
+                    <input
+                      ref={selectAllRef}
+                      type="checkbox"
+                      className="row-checkbox"
+                      checked={allVisibleSelected}
+                      onChange={toggleSelectAll}
+                      aria-label="选择本页全部同步项"
+                    />
+                  </th>
                   <th>名称</th>
                   <th>仓库</th>
                   <th>间隔</th>
@@ -736,7 +990,7 @@ export function DashboardPage() {
                   <Fragment key={group.key || 'all'}>
                     {groupBy ? (
                       <tr className="group-row">
-                        <td colSpan={7}>
+                        <td colSpan={8}>
                           <span className="group-row-label">{group.label}</span>
                           <span className="group-row-count">{group.rows.length}</span>
                         </td>
@@ -749,6 +1003,17 @@ export function DashboardPage() {
             </table>
           </div>
         )}
+
+        {!loadingFirstScreen && !groupBy && filtered.length > PAGE_SIZE ? (
+          <div className="card-footer">
+            <Pagination
+              total={filtered.length}
+              limit={PAGE_SIZE}
+              offset={(page - 1) * PAGE_SIZE}
+              onChange={(offset) => setPage(Math.floor(offset / PAGE_SIZE) + 1)}
+            />
+          </div>
+        ) : null}
       </section>
     </div>
   );

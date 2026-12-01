@@ -83,6 +83,18 @@ export interface CredentialDto {
   updatedAt: string;
 }
 
+/** 仪表盘趋势：某一 UTC 日的运行次数与失败次数。 */
+export interface RunActivityPointDto {
+  /** YYYY-MM-DD */
+  date: string;
+  total: number;
+  failed: number;
+}
+
+export const runActivityQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(30).default(7),
+});
+
 export interface ItemDto {
   id: number;
   name: string;

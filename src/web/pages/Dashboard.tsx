@@ -35,13 +35,13 @@ import type { FilterOption } from '../components/ListFilterBar';
 import { Skeleton, TableSkeleton } from '../components/Spinner';
 import { ItemStatusBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
-import { useAppUi, usePolling, useRefreshSignal } from '../hooks';
+import { useAppUi, usePolling, useRefreshSignal, useRequestGuard } from '../hooks';
 import type {
   ItemDto,
   ItemLastStatus,
   RunActivityPointDto,
   RunActivitySummaryDto,
-  RunFailureReasonDto,
+  RunFailureReportDto,
   SettingsDto,
 } from '../../shared/types';
 import {
@@ -110,12 +110,17 @@ function credentialKeysOf(item: ItemDto): string[] {
   return keys;
 }
 
-function FailureCard({ reasons }: { reasons: RunFailureReasonDto[] }) {
+function FailureCard({ report }: { report: RunFailureReportDto | null }) {
+  const reasons = report?.reasons ?? [];
+  const truncated = (report?.reasonCount ?? 0) > reasons.length;
   const max = Math.max(1, ...reasons.map((entry) => entry.count));
   return (
     <section className="card failure-card">
       <header className="failure-head">
-        <h2 className="card-title">近 7 天失败原因</h2>
+        <h2 className="card-title">
+          近 7 天失败原因
+          {truncated ? <span className="failure-top">Top {reasons.length}</span> : null}
+        </h2>
         <Link to="/runs?status=failed" className="link-sm">
           查看运行记录
         </Link>
@@ -140,6 +145,11 @@ function FailureCard({ reasons }: { reasons: RunFailureReasonDto[] }) {
           ))}
         </ul>
       )}
+      {truncated ? (
+        <p className="failure-more">
+          共 {report?.reasonCount} 类、{report?.totalFailed} 次失败，仅显示前 {reasons.length} 类
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -277,7 +287,7 @@ export function DashboardPage() {
   const [last24h, setLast24h] = useState<RunActivitySummaryDto>({ total: 0, failed: 0 });
   const [runtime, setRuntime] = useState<SettingsDto | null>(null);
   const [activity, setActivity] = useState<RunActivityPointDto[]>([]);
-  const [failures, setFailures] = useState<RunFailureReasonDto[]>([]);
+  const [failures, setFailures] = useState<RunFailureReportDto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -292,8 +302,10 @@ export function DashboardPage() {
   const { setGlobalError } = useAppUi();
   const toast = useToast();
   const confirm = useConfirm();
+  const guard = useRequestGuard();
 
   const load = useCallback(async () => {
+    const token = guard.begin();
     try {
       const [itemsResponse, settingsResponse, activityResponse, failureResponse] =
         await Promise.all([
@@ -302,19 +314,21 @@ export function DashboardPage() {
           getRunActivity(7).catch(() => null),
           getRunFailures(7, 5).catch(() => null),
         ]);
+      if (!guard.isCurrent(token)) return;
       setItems(itemsResponse.items);
       setRuntime(settingsResponse);
       setActivity(activityResponse?.points ?? []);
       setLast24h(activityResponse?.last24h ?? { total: 0, failed: 0 });
-      setFailures(failureResponse?.reasons ?? []);
+      setFailures(failureResponse ?? null);
       setLoadError(null);
       setGlobalError(null);
     } catch (error) {
+      if (!guard.isCurrent(token)) return;
       const message = errorMessage(error);
       setLoadError(message);
       setGlobalError(message);
     }
-  }, [setGlobalError]);
+  }, [guard, setGlobalError]);
 
   useEffect(() => {
     void load();
@@ -824,7 +838,7 @@ export function DashboardPage() {
 
       <div className="dashboard-band">
         <ActivityCard points={activity} />
-        <FailureCard reasons={failures} />
+        <FailureCard report={failures} />
       </div>
 
       <section className="card table-card">

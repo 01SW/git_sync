@@ -15,7 +15,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  ADMIN_PASSWORD,
   ALERT_TO,
   BASE,
   DATA_DIR,
@@ -39,7 +38,6 @@ import {
   test,
   waitForEmail,
   waitForRun,
-  writeFile,
   results,
   primaryServer,
 } from './lib.js';

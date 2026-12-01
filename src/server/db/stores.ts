@@ -388,14 +388,21 @@ export class RunStore {
    * 失败原因排行：按摘要里「：」之前的短句归并（例如「合并冲突：main（1 个文件）」
    * 归到「合并冲突」），只统计失败与冲突。
    */
-  failureReasons(fromIso: string, limit: number): Array<{ reason: string; count: number }> {
+  failureReasons(
+    fromIso: string,
+    limit: number,
+  ): {
+    reasons: Array<{ reason: string; count: number }>;
+    totalFailed: number;
+    reasonCount: number;
+  } {
+    const normalized = `CASE
+      WHEN instr(summary, '：') > 0 THEN substr(summary, 1, instr(summary, '：') - 1)
+      ELSE substr(summary, 1, 40)
+    END`;
     const rows = this.db
       .prepare(
-        `SELECT CASE
-                  WHEN instr(summary, '：') > 0 THEN substr(summary, 1, instr(summary, '：') - 1)
-                  ELSE substr(summary, 1, 40)
-                END AS reason,
-                COUNT(*) AS count
+        `SELECT ${normalized} AS reason, COUNT(*) AS count
          FROM runs
          WHERE started_at >= ? AND status IN ('failed', 'conflict')
          GROUP BY reason
@@ -403,10 +410,21 @@ export class RunStore {
          LIMIT ?`,
       )
       .all(fromIso, limit) as Row[];
-    return rows.map((row) => ({
-      reason: str(row.reason) || '未知原因',
-      count: num(row.count),
-    }));
+    const summary = this.db
+      .prepare(
+        `SELECT COUNT(*) AS total, COUNT(DISTINCT ${normalized}) AS kinds
+         FROM runs
+         WHERE started_at >= ? AND status IN ('failed', 'conflict')`,
+      )
+      .get(fromIso) as Row | undefined;
+    return {
+      reasons: rows.map((row) => ({
+        reason: str(row.reason) || '未知原因',
+        count: num(row.count),
+      })),
+      totalFailed: num(summary?.total),
+      reasonCount: num(summary?.kinds),
+    };
   }
 
   /** 统计某个时刻之后的运行总数与失败数（失败含冲突），用于仪表盘 24 小时卡。 */

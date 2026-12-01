@@ -47,7 +47,7 @@ import {
   TriggerBadge,
 } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
-import { useAppUi, usePolling, useRefreshSignal } from '../hooks';
+import { useAppUi, usePolling, useRefreshSignal, useRequestGuard } from '../hooks';
 import type {
   GiteaInstanceDto,
   GiteaRepoDto,
@@ -169,6 +169,11 @@ export function GiteaBackupDetailPage() {
   const [runsOffset, setRunsOffset] = useState(0);
   const [runsLoading, setRunsLoading] = useState(false);
   const [selectedRun, setSelectedRun] = useState<GiteaRunDto | null>(null);
+  // 每个列表各用一个请求序号，避免切标签 / 翻页 / 换筛选时旧响应覆盖新数据
+  const instanceGuard = useRequestGuard();
+  const reposGuard = useRequestGuard();
+  const trashGuard = useRequestGuard();
+  const runsGuard = useRequestGuard();
 
   const loadInstance = useCallback(async () => {
     if (!instanceId) {
@@ -176,28 +181,32 @@ export function GiteaBackupDetailPage() {
       setLoading(false);
       return;
     }
+    const token = instanceGuard.begin();
     try {
       const [instanceResponse, eventsResponse] = await Promise.all([
         getGiteaInstance(instanceId),
         listGiteaEvents(instanceId, 30).catch(() => ({ events: [] })),
       ]);
+      if (!instanceGuard.isCurrent(token)) return;
       setInstance(instanceResponse.instance);
       setEvents(eventsResponse.events);
       setNotFound(false);
       setGlobalError(null);
     } catch (error) {
+      if (!instanceGuard.isCurrent(token)) return;
       if (error instanceof ApiError && error.status === 404) setNotFound(true);
       else setGlobalError(errorMessage(error));
     } finally {
-      setLoading(false);
+      if (instanceGuard.isCurrent(token)) setLoading(false);
     }
-  }, [instanceId, setGlobalError]);
+  }, [instanceGuard, instanceId, setGlobalError]);
 
   useEffect(() => {
     void loadInstance();
   }, [loadInstance]);
   const loadRepos = useCallback(async () => {
     if (!instanceId) return;
+    const token = reposGuard.begin();
     setReposLoading(true);
     try {
       const response = await listGiteaRepos(instanceId, {
@@ -208,42 +217,50 @@ export function GiteaBackupDetailPage() {
         limit: PAGE_SIZE,
         offset: reposOffset,
       });
+      if (!reposGuard.isCurrent(token)) return;
       setRepos(response.repos);
       setReposTotal(response.total);
     } catch (error) {
+      if (!reposGuard.isCurrent(token)) return;
       toast.error(errorMessage(error));
     } finally {
-      setReposLoading(false);
+      if (reposGuard.isCurrent(token)) setReposLoading(false);
     }
-  }, [instanceId, repoQuery, repoStatus, repoKind, reposOffset, toast]);
+  }, [instanceId, repoQuery, repoStatus, repoKind, reposOffset, reposGuard, toast]);
 
   const loadTrash = useCallback(async () => {
     if (!instanceId) return;
+    const token = trashGuard.begin();
     setTrashLoading(true);
     try {
       const response = await listGiteaTrash(instanceId, { limit: PAGE_SIZE, offset: trashOffset });
+      if (!trashGuard.isCurrent(token)) return;
       setTrash(response.repos);
       setTrashTotal(response.total);
     } catch (error) {
+      if (!trashGuard.isCurrent(token)) return;
       toast.error(errorMessage(error));
     } finally {
-      setTrashLoading(false);
+      if (trashGuard.isCurrent(token)) setTrashLoading(false);
     }
-  }, [instanceId, trashOffset, toast]);
+  }, [instanceId, trashOffset, trashGuard, toast]);
 
   const loadRuns = useCallback(async () => {
     if (!instanceId) return;
+    const token = runsGuard.begin();
     setRunsLoading(true);
     try {
       const response = await listGiteaRuns(instanceId, { limit: PAGE_SIZE, offset: runsOffset });
+      if (!runsGuard.isCurrent(token)) return;
       setRuns(response.runs);
       setRunsTotal(response.total);
     } catch (error) {
+      if (!runsGuard.isCurrent(token)) return;
       toast.error(errorMessage(error));
     } finally {
-      setRunsLoading(false);
+      if (runsGuard.isCurrent(token)) setRunsLoading(false);
     }
-  }, [instanceId, runsOffset, toast]);
+  }, [instanceId, runsOffset, runsGuard, toast]);
 
   useEffect(() => {
     if (tab === 'repos') void loadRepos();

@@ -1,5 +1,5 @@
 /** 应用级 UI 上下文（顶栏刷新信号 + 全局错误横幅）与通用 hooks。 */
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 
 export interface AppUiValue {
@@ -41,6 +41,23 @@ export function useRefreshSignal(handler: () => void): void {
     previousTick.current = refreshTick;
     handlerRef.current();
   }, [refreshTick]);
+}
+
+/**
+ * 异步请求序号守卫：只采纳最后一次发起的请求结果。
+ * 用于「筛选切换很快 / 定时轮询与手动刷新并发」时丢弃过期响应，避免旧数据覆盖新数据。
+ */
+export function useRequestGuard(): {
+  begin: () => number;
+  isCurrent: (token: number) => boolean;
+} {
+  const sequence = useRef(0);
+  const begin = useCallback(() => {
+    sequence.current += 1;
+    return sequence.current;
+  }, []);
+  const isCurrent = useCallback((token: number) => token === sequence.current, []);
+  return useMemo(() => ({ begin, isCurrent }), [begin, isCurrent]);
 }
 
 /**

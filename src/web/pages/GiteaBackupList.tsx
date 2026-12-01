@@ -26,7 +26,7 @@ import type { FilterOption } from '../components/ListFilterBar';
 import { LoadingBlock } from '../components/Spinner';
 import { GiteaInstanceStatusBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
-import { useAppUi, usePolling, useRefreshSignal } from '../hooks';
+import { useAppUi, usePolling, useRefreshSignal, useRequestGuard } from '../hooks';
 import type { GiteaInstanceDto, GiteaInstanceLastStatus } from '../../shared/types';
 import {
   cn,
@@ -92,6 +92,7 @@ export function GiteaBackupListPage() {
   const toast = useToast();
   const confirm = useConfirm();
   const { setGlobalError } = useAppUi();
+  const guard = useRequestGuard();
   const [instances, setInstances] = useState<GiteaInstanceDto[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -102,17 +103,20 @@ export function GiteaBackupListPage() {
   const [groupBy, setGroupBy] = useState('');
 
   const load = useCallback(async () => {
+    const token = guard.begin();
     try {
       const response = await listGiteaInstances();
+      if (!guard.isCurrent(token)) return;
       setInstances(response.instances);
       setLoadError(null);
       setGlobalError(null);
     } catch (error) {
+      if (!guard.isCurrent(token)) return;
       const message = errorMessage(error);
       setLoadError(message);
       setGlobalError(message);
     }
-  }, [setGlobalError]);
+  }, [guard, setGlobalError]);
 
   useEffect(() => {
     void load();

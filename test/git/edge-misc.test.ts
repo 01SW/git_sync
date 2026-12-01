@@ -14,7 +14,6 @@ import {
   cleanupSuiteDir,
   cloneRepo,
   commitFile,
-  commitFiles,
   createLogCollector,
   git,
   headSha,

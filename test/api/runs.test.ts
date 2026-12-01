@@ -91,6 +91,26 @@ describe('运行记录 API', () => {
     expect(body.last24h).toEqual({ total: 3, failed: 2 });
   });
 
+  it('失败原因超出上限时给出总数与类别数', async () => {
+    seedRun('failed', { startedAt: iso(10), summary: '拉取源仓库失败' });
+    seedRun('failed', { startedAt: iso(20), summary: '拉取源仓库失败' });
+    seedRun('failed', { startedAt: iso(30), summary: '推送目标仓库失败' });
+
+    const response = await h.app.inject({
+      method: 'GET',
+      url: '/api/runs/failures?days=7&limit=1',
+      headers: authHeaders(cookie),
+    });
+    const body = response.json() as {
+      reasons: Array<{ reason: string; count: number }>;
+      totalFailed: number;
+      reasonCount: number;
+    };
+    expect(body.reasons).toEqual([{ reason: '拉取源仓库失败', count: 2 }]);
+    expect(body.totalFailed).toBe(3);
+    expect(body.reasonCount).toBe(2);
+  });
+
   it('按 since 时间筛选运行记录', async () => {
     const recent = seedRun('success', { startedAt: iso(5) });
     seedRun('success', { startedAt: iso(180) });
@@ -123,8 +143,12 @@ describe('运行记录 API', () => {
     const body = response.json() as {
       days: number;
       reasons: Array<{ reason: string; count: number }>;
+      totalFailed: number;
+      reasonCount: number;
     };
     expect(body.days).toBe(7);
+    expect(body.totalFailed).toBe(4);
+    expect(body.reasonCount).toBe(2);
     // 次数相同按摘要升序（UTF-8 字节序），因此「合并冲突」在前
     expect(body.reasons).toEqual([
       { reason: '合并冲突', count: 2 },

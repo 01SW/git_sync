@@ -96,6 +96,14 @@ export interface RunFailureReasonDto {
   count: number;
 }
 
+/** 失败原因排行：只返回前 N 类，同时给出窗口内的失败总数与类别总数。 */
+export interface RunFailureReportDto {
+  days: number;
+  reasons: RunFailureReasonDto[];
+  totalFailed: number;
+  reasonCount: number;
+}
+
 export interface RunActivityPointDto {
   /** YYYY-MM-DD */
   date: string;

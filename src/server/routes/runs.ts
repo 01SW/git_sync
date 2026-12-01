@@ -63,9 +63,12 @@ export const runsRoutes: FastifyPluginAsync<RunsRoutesOptions> = async (app, opt
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     start.setDate(start.getDate() - (query.days - 1));
     const since = start.toISOString();
+    const report = stores.runs.failureReasons(since, query.limit);
     return {
       days: query.days,
-      reasons: stores.runs.failureReasons(since, query.limit),
+      reasons: report.reasons,
+      totalFailed: report.totalFailed,
+      reasonCount: report.reasonCount,
     };
   });
 

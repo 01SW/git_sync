@@ -27,7 +27,6 @@ import type { SecretBox } from '../security/crypto.js';
 import { errorMessage, nowIso, splitList, truncate } from '../util.js';
 import type { Mailer } from './mailer.js';
 import { GiteaClient } from '../gitea/api.js';
-import type { GiteaApiRepo } from '../gitea/api.js';
 import {
   apiRepoFields,
   classifyRepo,
@@ -1078,7 +1077,7 @@ export function createGiteaBackupService(deps: GiteaBackupServiceDeps): GiteaBac
   /* ------------------------------------------------------------------ */
 
   async function syncRepo(row: GiteaRepoRecord, ctx: RunContext): Promise<void> {
-    const { instance, client, auth, log, stats } = ctx;
+    const { instance, client, log, stats } = ctx;
     const skip = skipReasonForInstance(instance, {
       fullName: row.fullName,
       isArchived: row.isArchived,

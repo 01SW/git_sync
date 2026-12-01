@@ -17,7 +17,7 @@ import { RunTable } from '../components/RunTable';
 import { LoadingBlock, Spinner } from '../components/Spinner';
 import { Badge, EnabledBadge, ItemStatusBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
-import { useAppUi, usePolling, useRefreshSignal } from '../hooks';
+import { useAppUi, usePolling, useRefreshSignal, useRequestGuard } from '../hooks';
 import type { ItemDto, RunDto } from '../../shared/types';
 import {
   cn,
@@ -46,6 +46,7 @@ export function ItemDetailPage() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState<'run' | 'toggle' | null>(null);
+  const guard = useRequestGuard();
 
   const load = useCallback(async () => {
     if (!itemId) {
@@ -53,26 +54,29 @@ export function ItemDetailPage() {
       setLoading(false);
       return;
     }
+    const token = guard.begin();
     try {
       const [itemResponse, runsResponse] = await Promise.all([
         getItem(itemId),
         listItemRuns(itemId, { limit: PAGE_SIZE, offset }),
       ]);
+      if (!guard.isCurrent(token)) return;
       setItem(itemResponse.item);
       setRuns(runsResponse.runs);
       setTotal(runsResponse.total);
       setNotFound(false);
       setGlobalError(null);
     } catch (error) {
+      if (!guard.isCurrent(token)) return;
       if (error instanceof ApiError && error.status === 404) {
         setNotFound(true);
       } else {
         setGlobalError(errorMessage(error));
       }
     } finally {
-      setLoading(false);
+      if (guard.isCurrent(token)) setLoading(false);
     }
-  }, [itemId, offset, setGlobalError]);
+  }, [guard, itemId, offset, setGlobalError]);
 
   useEffect(() => {
     void load();

@@ -7,7 +7,7 @@ import { IconRuns } from '../components/Icons';
 import { Pagination } from '../components/Pagination';
 import { RunTable } from '../components/RunTable';
 import { TableSkeleton } from '../components/Spinner';
-import { useAppUi, usePolling, useRefreshSignal } from '../hooks';
+import { useAppUi, usePolling, useRefreshSignal, useRequestGuard } from '../hooks';
 import type { ItemDto, RunDto, RunStatus } from '../../shared/types';
 import { errorMessage } from '../utils';
 
@@ -37,8 +37,10 @@ export function RunsPage() {
   const [limit, setLimit] = useState<number>(20);
   const [offset, setOffset] = useState(0);
   const { setGlobalError } = useAppUi();
+  const guard = useRequestGuard();
 
   const load = useCallback(async () => {
+    const token = guard.begin();
     try {
       // 每次请求都按当前时刻重算窗口，避免「最近 1 小时」随着页面停留变旧
       const range = TIME_RANGES.find((entry) => entry.value === rangeFilter);
@@ -50,14 +52,16 @@ export function RunsPage() {
         limit,
         offset,
       });
+      if (!guard.isCurrent(token)) return;
       setRuns(response.runs);
       setTotal(response.total);
       setGlobalError(null);
     } catch (error) {
+      if (!guard.isCurrent(token)) return;
       setGlobalError(errorMessage(error));
       setRuns((current) => current ?? []);
     }
-  }, [itemFilter, statusFilter, rangeFilter, limit, offset, setGlobalError]);
+  }, [guard, itemFilter, statusFilter, rangeFilter, limit, offset, setGlobalError]);
 
   useEffect(() => {
     void load();

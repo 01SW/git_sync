@@ -418,7 +418,7 @@ describe('Gitea full backup end-to-end (real git HTTP + fake API)', () => {
     expect(miss.stats?.missingRepos).toBe(1);
 
     state.failConfirm = true;
-    const uncertain = await run(instance.id);
+    await run(instance.id);
     expect(h.ctx.stores.giteaRepos.getByRemoteId(instance.id, 1)).toMatchObject({
       state: 'active',
       missingCount: 1,

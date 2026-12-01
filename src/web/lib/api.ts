@@ -23,6 +23,7 @@ import type {
   RunActivityPointDto,
   RunActivitySummaryDto,
   RunFailureReasonDto,
+  RunFailureReportDto,
   GiteaTestResult,
   ItemDto,
   ItemInput,
@@ -268,13 +269,8 @@ export function listRuns(params: RunQuery = {}): Promise<RunListResponse> {
   );
 }
 
-export function getRunFailures(
-  days = 7,
-  limit = 5,
-): Promise<{ days: number; reasons: RunFailureReasonDto[] }> {
-  return request<{ days: number; reasons: RunFailureReasonDto[] }>(
-    `/api/runs/failures${query({ days, limit })}`,
-  );
+export function getRunFailures(days = 7, limit = 5): Promise<RunFailureReportDto> {
+  return request<RunFailureReportDto>(`/api/runs/failures${query({ days, limit })}`);
 }
 
 export function listItemRuns(id: number, params: RunQuery = {}): Promise<RunListResponse> {

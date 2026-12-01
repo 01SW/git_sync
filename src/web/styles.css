@@ -4281,7 +4281,7 @@ a.stat-card:hover {
 /* 仪表盘「最近 N 天运行」趋势条 */
 .activity-card {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 24px;
   padding: 16px 20px;
 }
@@ -4289,6 +4289,7 @@ a.stat-card:hover {
 .activity-head {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 3px;
   flex-shrink: 0;
   min-width: 168px;
@@ -4313,7 +4314,7 @@ a.stat-card:hover {
   display: flex;
   flex: 1;
   gap: 10px;
-  align-items: flex-end;
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -4325,10 +4326,12 @@ a.stat-card:hover {
   min-width: 0;
 }
 
+/* 与右侧失败原因卡等高：柱子高度自适应卡片高度，避免大片空白 */
 .activity-track {
   display: flex;
+  flex: 1;
   flex-direction: column-reverse;
-  height: 56px;
+  min-height: 56px;
   border-bottom: 1px solid var(--border);
   overflow: hidden;
 }
@@ -4551,4 +4554,26 @@ a.stat-card:hover {
 /* 弹窗自身可聚焦（承接初始焦点），但不显示焦点框 */
 .modal:focus {
   outline: none;
+}
+
+/* 失败原因卡：类别超过展示上限时标注 Top N 并给出总数 */
+.failure-top {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-left: 7px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--control-hover);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  vertical-align: 1px;
+}
+
+.failure-more {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
 }

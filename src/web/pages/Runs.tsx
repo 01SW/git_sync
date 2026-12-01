@@ -63,6 +63,15 @@ export function RunsPage() {
     void load();
   }, [load]);
 
+  // 地址栏里的 status 变化时同步筛选（例如从仪表盘「查看运行记录」跳进来，
+  // 或从带参数的链接点回侧边栏的「运行记录」）
+  useEffect(() => {
+    const raw = searchParams.get('status') ?? '';
+    const next = ['running', 'success', 'failed', 'conflict'].includes(raw) ? raw : '';
+    setStatusFilter((current) => (current === next ? current : next));
+    setOffset(0);
+  }, [searchParams]);
+
   const loadItems = useCallback(async () => {
     try {
       const response = await listItems();

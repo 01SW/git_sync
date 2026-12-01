@@ -333,6 +333,17 @@ export class GiteaRepoStore {
       where.push(`full_name LIKE ? ESCAPE '\\'`);
       params.push(`%${escapeLike(query.q)}%`);
     }
+    if (query.status) {
+      where.push('last_status = ?');
+      params.push(query.status);
+    }
+    if (query.kind === 'archived') {
+      where.push('is_archived = 1');
+    } else if (query.kind === 'fork') {
+      where.push('is_fork = 1');
+    } else if (query.kind === 'normal') {
+      where.push('is_archived = 0 AND is_fork = 0');
+    }
     const whereSql = `WHERE ${where.join(' AND ')}`;
     const totalRow = this.db
       .prepare(`SELECT COUNT(*) AS c FROM gitea_repos ${whereSql}`)

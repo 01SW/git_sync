@@ -311,6 +311,10 @@ export interface GiteaRepoSyncPatch {
 export interface GiteaRepoListQuery {
   state?: GiteaRepoState;
   q?: string;
+  /** 按最近一次备份状态过滤（never / updated / error 等）。 */
+  status?: GiteaRepoLastStatus;
+  /** 仓库类型：普通 / 归档 / Fork。 */
+  kind?: 'normal' | 'archived' | 'fork';
   limit: number;
   offset: number;
 }

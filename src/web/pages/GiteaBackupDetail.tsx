@@ -155,6 +155,8 @@ export function GiteaBackupDetailPage() {
   const [reposOffset, setReposOffset] = useState(0);
   const [repoQuery, setRepoQuery] = useState('');
   const [repoSearch, setRepoSearch] = useState('');
+  const [repoStatus, setRepoStatus] = useState('');
+  const [repoKind, setRepoKind] = useState('');
   const [reposLoading, setReposLoading] = useState(false);
 
   const [trash, setTrash] = useState<GiteaRepoDto[]>([]);
@@ -194,14 +196,14 @@ export function GiteaBackupDetailPage() {
   useEffect(() => {
     void loadInstance();
   }, [loadInstance]);
-  useRefreshSignal(() => void loadInstance());
-
   const loadRepos = useCallback(async () => {
     if (!instanceId) return;
     setReposLoading(true);
     try {
       const response = await listGiteaRepos(instanceId, {
         state: 'active',
+        status: repoStatus || undefined,
+        kind: repoKind || undefined,
         q: repoQuery || undefined,
         limit: PAGE_SIZE,
         offset: reposOffset,
@@ -213,7 +215,7 @@ export function GiteaBackupDetailPage() {
     } finally {
       setReposLoading(false);
     }
-  }, [instanceId, repoQuery, reposOffset, toast]);
+  }, [instanceId, repoQuery, repoStatus, repoKind, reposOffset, toast]);
 
   const loadTrash = useCallback(async () => {
     if (!instanceId) return;
@@ -252,6 +254,13 @@ export function GiteaBackupDetailPage() {
   useEffect(() => {
     if (tab === 'runs') void loadRuns();
   }, [tab, loadRuns]);
+
+  useRefreshSignal(() => {
+    void loadInstance();
+    if (tab === 'repos') void loadRepos();
+    if (tab === 'trash') void loadTrash();
+    if (tab === 'runs') void loadRuns();
+  });
 
   const isRunning = instance?.lastStatus === 'running';
   usePolling(
@@ -698,6 +707,38 @@ export function GiteaBackupDetailPage() {
               <span className="card-count">{reposTotal}</span>
             </div>
             <div className="card-head-actions gitea-search">
+              <select
+                className="select select-sm"
+                aria-label="按状态筛选"
+                value={repoStatus}
+                onChange={(event) => {
+                  setRepoStatus(event.target.value);
+                  setReposOffset(0);
+                }}
+              >
+                <option value="">全部状态</option>
+                <option value="updated">有更新</option>
+                <option value="active">已备份</option>
+                <option value="unchanged">无变化</option>
+                <option value="never">未备份</option>
+                <option value="skipped">已跳过</option>
+                <option value="missing">缺失待确认</option>
+                <option value="error">失败</option>
+              </select>
+              <select
+                className="select select-sm"
+                aria-label="按仓库类型筛选"
+                value={repoKind}
+                onChange={(event) => {
+                  setRepoKind(event.target.value);
+                  setReposOffset(0);
+                }}
+              >
+                <option value="">全部类型</option>
+                <option value="normal">普通仓库</option>
+                <option value="archived">归档</option>
+                <option value="fork">Fork</option>
+              </select>
               <input
                 className="input input-sm"
                 type="search"
@@ -728,10 +769,10 @@ export function GiteaBackupDetailPage() {
           ) : repos.length === 0 ? (
             <EmptyState
               icon={<IconGitBranch size={22} />}
-              title={repoQuery ? '没有匹配的仓库' : '还没有仓库'}
+              title={repoQuery || repoStatus || repoKind ? '没有匹配的仓库' : '还没有仓库'}
               description={
-                repoQuery
-                  ? '换个关键词试试。'
+                repoQuery || repoStatus || repoKind
+                  ? '换个关键词或调整筛选条件试试。'
                   : '实例创建后，手动「立即备份」一次，或等待下一次定时任务。'
               }
             />

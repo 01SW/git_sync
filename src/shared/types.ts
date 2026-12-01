@@ -744,6 +744,10 @@ export type GiteaInstanceInputParsed = z.output<typeof giteaInstanceInputSchema>
 
 export const giteaRepoQuerySchema = z.object({
   state: z.enum(['active', 'trashed', 'purged']).optional(),
+  status: z
+    .enum(['never', 'active', 'updated', 'unchanged', 'skipped', 'missing', 'error', 'trashed', 'purged'])
+    .optional(),
+  kind: z.enum(['normal', 'archived', 'fork']).optional(),
   q: z.string().trim().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),

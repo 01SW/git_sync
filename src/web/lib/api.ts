@@ -355,6 +355,8 @@ export interface GiteaRunListResponse {
 
 export interface GiteaRepoQuery {
   state?: 'active' | 'trashed' | 'purged' | '';
+  status?: string;
+  kind?: string;
   q?: string;
   limit?: number;
   offset?: number;
@@ -434,6 +436,8 @@ export function listGiteaRepos(
   return request<GiteaRepoListResponse>(
     `/api/gitea/instances/${instanceId}/repos${query({
       state: params.state,
+      status: params.status,
+      kind: params.kind,
       q: params.q,
       limit: params.limit,
       offset: params.offset,

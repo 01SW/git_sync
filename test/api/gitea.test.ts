@@ -251,6 +251,57 @@ describe('Gitea 备份 API', () => {
     expect(fs.existsSync(logPath)).toBe(false);
   });
 
+  it('filters repo list by backup status and repo kind', async () => {
+    const instance = await createInstance();
+    const repos = h.ctx.stores.giteaRepos;
+    const base = {
+      instanceId: instance.id,
+      cloneUrl: null,
+      defaultBranch: 'main',
+      isPrivate: false,
+      isArchived: false,
+      isFork: false,
+      isEmpty: false,
+      hasWiki: false,
+      sizeKb: 12,
+    };
+    const alpha = repos.create({
+      ...base,
+      remoteId: 1,
+      owner: 'acme',
+      name: 'alpha',
+      fullName: 'acme/alpha',
+    });
+    const beta = repos.create({
+      ...base,
+      remoteId: 2,
+      owner: 'acme',
+      name: 'beta',
+      fullName: 'acme/beta',
+      isArchived: true,
+    });
+    repos.create({ ...base, remoteId: 3, owner: 'acme', name: 'gamma', fullName: 'acme/gamma', isFork: true });
+    repos.markError(alpha.id, 'boom');
+    repos.markChecked(beta.id, new Date().toISOString(), 'updated');
+
+    const list = async (qs: string) => {
+      const response = await h.app.inject({
+        method: 'GET',
+        url: `/api/gitea/instances/${instance.id}/repos?state=active&${qs}`,
+        headers: authHeaders(cookie),
+      });
+      expect(response.statusCode).toBe(200);
+      return (response.json() as { repos: Array<{ fullName: string }> }).repos.map((repo) => repo.fullName);
+    };
+
+    expect(await list('status=error')).toEqual(['acme/alpha']);
+    expect(await list('status=updated')).toEqual(['acme/beta']);
+    expect(await list('kind=archived')).toEqual(['acme/beta']);
+    expect(await list('kind=fork')).toEqual(['acme/gamma']);
+    expect(await list('kind=normal')).toEqual(['acme/alpha']);
+    expect(await list('status=error&kind=archived')).toEqual([]);
+  });
+
   it('protects credentials used by an instance and archives data on delete', async () => {
     const instance = await createInstance();
     const root = path.join(h.dataDir, 'gitea', String(instance.id));

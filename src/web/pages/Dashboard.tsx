@@ -28,6 +28,7 @@ import {
   IconTrash,
 } from '../components/Icons';
 import { ListFilterBar } from '../components/ListFilterBar';
+import { RowMenu } from '../components/RowMenu';
 import type { FilterOption } from '../components/ListFilterBar';
 import { Skeleton, TableSkeleton } from '../components/Spinner';
 import { ItemStatusBadge } from '../components/StatusBadge';
@@ -496,33 +497,31 @@ export function DashboardPage() {
             >
               <IconEye size={16} />
             </Link>
-            <Link
-              to={`/items/${item.id}/edit`}
-              className="icon-btn"
-              title="编辑"
-              aria-label="编辑"
-            >
-              <IconPencil size={15} />
-            </Link>
-            <button
-              type="button"
-              className="icon-btn"
-              title={item.enabled ? '停用' : '启用'}
-              aria-label={item.enabled ? '停用' : '启用'}
-              disabled={toggleBusy}
-              onClick={() => void handleToggle(item)}
-            >
-              <IconPower size={15} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn icon-btn-danger"
-              title="删除"
-              aria-label="删除"
-              onClick={() => void handleDelete(item)}
-            >
-              <IconTrash size={15} />
-            </button>
+            <RowMenu
+              label={`${item.name} 的更多操作`}
+              items={[
+                {
+                  key: 'edit',
+                  label: '编辑',
+                  icon: <IconPencil size={15} />,
+                  to: `/items/${item.id}/edit`,
+                },
+                {
+                  key: 'toggle',
+                  label: item.enabled ? '停用' : '启用',
+                  icon: <IconPower size={15} />,
+                  onClick: () => void handleToggle(item),
+                  disabled: toggleBusy,
+                },
+                {
+                  key: 'delete',
+                  label: '删除',
+                  icon: <IconTrash size={15} />,
+                  onClick: () => void handleDelete(item),
+                  danger: true,
+                },
+              ]}
+            />
           </div>
         </td>
       </tr>

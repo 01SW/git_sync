@@ -21,6 +21,7 @@ import {
   IconTrash,
 } from '../components/Icons';
 import { ListFilterBar } from '../components/ListFilterBar';
+import { RowMenu } from '../components/RowMenu';
 import type { FilterOption } from '../components/ListFilterBar';
 import { LoadingBlock } from '../components/Spinner';
 import { GiteaInstanceStatusBadge } from '../components/StatusBadge';
@@ -356,34 +357,32 @@ export function GiteaBackupListPage() {
             >
               <IconEye size={16} />
             </Link>
-            <Link
-              to={`/gitea/${instance.id}/edit`}
-              className="icon-btn"
-              title="编辑"
-              aria-label="编辑"
-            >
-              <IconPencil size={15} />
-            </Link>
-            <button
-              type="button"
-              className="icon-btn"
-              title={instance.enabled ? '停用' : '启用'}
-              aria-label={instance.enabled ? '停用' : '启用'}
-              disabled={busy === `toggle-${instance.id}`}
-              onClick={() => void handleToggle(instance)}
-            >
-              <IconPower size={15} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn icon-btn-danger"
-              title="删除配置（保留数据）"
-              aria-label="删除配置"
-              disabled={busy === `delete-${instance.id}`}
-              onClick={() => void handleDelete(instance)}
-            >
-              <IconTrash size={15} />
-            </button>
+            <RowMenu
+              label={`${instance.name} 的更多操作`}
+              items={[
+                {
+                  key: 'edit',
+                  label: '编辑',
+                  icon: <IconPencil size={15} />,
+                  to: `/gitea/${instance.id}/edit`,
+                },
+                {
+                  key: 'toggle',
+                  label: instance.enabled ? '停用' : '启用',
+                  icon: <IconPower size={15} />,
+                  onClick: () => void handleToggle(instance),
+                  disabled: busy === `toggle-${instance.id}`,
+                },
+                {
+                  key: 'delete',
+                  label: '删除配置',
+                  icon: <IconTrash size={15} />,
+                  onClick: () => void handleDelete(instance),
+                  danger: true,
+                  disabled: busy === `delete-${instance.id}`,
+                },
+              ]}
+            />
           </div>
         </td>
       </tr>

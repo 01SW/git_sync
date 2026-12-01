@@ -136,6 +136,16 @@ export function IconTrash(props: IconProps) {
   );
 }
 
+export function IconMore(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="5.4" cy="12" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="18.6" cy="12" r="1.25" fill="currentColor" stroke="none" />
+    </Svg>
+  );
+}
+
 export function IconChevronDown(props: IconProps) {
   return (
     <Svg {...props}>

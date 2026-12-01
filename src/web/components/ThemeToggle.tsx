@@ -7,8 +7,10 @@ import { IconMoon, IconSun } from './Icons';
 export function ThemeToggle() {
   const [mode, setMode] = useState<ThemeMode>(() => currentTheme());
 
+  // 只负责把主题应用到 <html>，不写 localStorage：
+  // 只有用户主动点击才持久化，「跟随系统」时系统切换不会变成固定选择。
   useEffect(() => {
-    applyTheme(mode);
+    applyTheme(mode, false);
   }, [mode]);
 
   // 未手动选择过时跟随系统变化
@@ -35,7 +37,10 @@ export function ThemeToggle() {
     <button
       type="button"
       className="btn btn-secondary btn-sm topbar-theme"
-      onClick={() => setMode(next)}
+      onClick={() => {
+        applyTheme(next, true);
+        setMode(next);
+      }}
       title={next === 'dark' ? '切换到深色模式' : '切换到浅色模式'}
       aria-label={next === 'dark' ? '切换到深色模式' : '切换到浅色模式'}
     >

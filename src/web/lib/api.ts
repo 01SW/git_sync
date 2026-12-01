@@ -21,6 +21,7 @@ import type {
   GiteaRepoDto,
   GiteaRunDto,
   RunActivityPointDto,
+  RunFailureReasonDto,
   GiteaTestResult,
   ItemDto,
   ItemInput,
@@ -248,13 +249,30 @@ export interface RunListResponse {
 export interface RunQuery {
   itemId?: number | null;
   status?: RunStatus | '';
+  /** ISO 时间戳，只返回该时刻之后的运行。 */
+  since?: string;
   limit?: number;
   offset?: number;
 }
 
 export function listRuns(params: RunQuery = {}): Promise<RunListResponse> {
   return request<RunListResponse>(
-    `/api/runs${query({ itemId: params.itemId, status: params.status, limit: params.limit, offset: params.offset })}`,
+    `/api/runs${query({
+      itemId: params.itemId,
+      status: params.status,
+      since: params.since,
+      limit: params.limit,
+      offset: params.offset,
+    })}`,
+  );
+}
+
+export function getRunFailures(
+  days = 7,
+  limit = 5,
+): Promise<{ days: number; reasons: RunFailureReasonDto[] }> {
+  return request<{ days: number; reasons: RunFailureReasonDto[] }>(
+    `/api/runs/failures${query({ days, limit })}`,
   );
 }
 

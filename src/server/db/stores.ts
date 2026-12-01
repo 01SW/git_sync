@@ -349,6 +349,10 @@ export class RunStore {
       where.push('r.status = ?');
       params.push(query.status);
     }
+    if (query.since) {
+      where.push('r.started_at >= ?');
+      params.push(query.since);
+    }
     const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
     const totalRow = this.db
       .prepare(`SELECT COUNT(*) AS c FROM runs r ${whereSql}`)
@@ -377,6 +381,31 @@ export class RunStore {
       day: str(row.day),
       total: num(row.total),
       failed: num(row.failed),
+    }));
+  }
+
+  /**
+   * 失败原因排行：按摘要里「：」之前的短句归并（例如「合并冲突：main（1 个文件）」
+   * 归到「合并冲突」），只统计失败与冲突。
+   */
+  failureReasons(fromIso: string, limit: number): Array<{ reason: string; count: number }> {
+    const rows = this.db
+      .prepare(
+        `SELECT CASE
+                  WHEN instr(summary, '：') > 0 THEN substr(summary, 1, instr(summary, '：') - 1)
+                  ELSE substr(summary, 1, 40)
+                END AS reason,
+                COUNT(*) AS count
+         FROM runs
+         WHERE started_at >= ? AND status IN ('failed', 'conflict')
+         GROUP BY reason
+         ORDER BY count DESC, reason ASC
+         LIMIT ?`,
+      )
+      .all(fromIso, limit) as Row[];
+    return rows.map((row) => ({
+      reason: str(row.reason) || '未知原因',
+      count: num(row.count),
     }));
   }
 

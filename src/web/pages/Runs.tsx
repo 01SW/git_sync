@@ -1,5 +1,5 @@
 /** 全局运行记录：筛选同步项 / 状态、分页、展开查看详情与日志。 */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { listItems, listRuns } from '../lib/api';
 import { EmptyState } from '../components/EmptyState';
@@ -13,6 +13,14 @@ import { errorMessage } from '../utils';
 
 const PAGE_SIZES = [20, 50, 100] as const;
 
+const TIME_RANGES: ReadonlyArray<{ value: string; label: string; ms?: number }> = [
+  { value: '', label: '全部时间' },
+  { value: '1h', label: '最近 1 小时', ms: 3600 * 1000 },
+  { value: '24h', label: '最近 24 小时', ms: 24 * 3600 * 1000 },
+  { value: '7d', label: '最近 7 天', ms: 7 * 24 * 3600 * 1000 },
+  { value: '30d', label: '最近 30 天', ms: 30 * 24 * 3600 * 1000 },
+];
+
 export function RunsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialItemId = searchParams.get('itemId') ?? '';
@@ -21,16 +29,27 @@ export function RunsPage() {
   const [runs, setRuns] = useState<RunDto[] | null>(null);
   const [total, setTotal] = useState(0);
   const [itemFilter, setItemFilter] = useState(initialItemId);
-  const [statusFilter, setStatusFilter] = useState('');
+  const initialStatus = searchParams.get('status') ?? '';
+  const [statusFilter, setStatusFilter] = useState(
+    ['running', 'success', 'failed', 'conflict'].includes(initialStatus) ? initialStatus : '',
+  );
+  const [rangeFilter, setRangeFilter] = useState('');
   const [limit, setLimit] = useState<number>(20);
   const [offset, setOffset] = useState(0);
   const { setGlobalError } = useAppUi();
+
+  // 范围只在切换时取一次时间戳，避免每轮渲染都变化导致重复请求
+  const since = useMemo(() => {
+    const range = TIME_RANGES.find((entry) => entry.value === rangeFilter);
+    return range?.ms ? new Date(Date.now() - range.ms).toISOString() : undefined;
+  }, [rangeFilter]);
 
   const load = useCallback(async () => {
     try {
       const response = await listRuns({
         itemId: itemFilter ? Number(itemFilter) : null,
         status: statusFilter as RunStatus | '',
+        since,
         limit,
         offset,
       });
@@ -41,7 +60,7 @@ export function RunsPage() {
       setGlobalError(errorMessage(error));
       setRuns((current) => current ?? []);
     }
-  }, [itemFilter, statusFilter, limit, offset, setGlobalError]);
+  }, [itemFilter, statusFilter, since, limit, offset, setGlobalError]);
 
   useEffect(() => {
     void load();
@@ -80,11 +99,12 @@ export function RunsPage() {
   const resetFilters = () => {
     setItemFilter('');
     setStatusFilter('');
+    setRangeFilter('');
     setOffset(0);
     setSearchParams(new URLSearchParams(), { replace: true });
   };
 
-  const filtered = itemFilter !== '' || statusFilter !== '';
+  const filtered = itemFilter !== '' || statusFilter !== '' || rangeFilter !== '';
 
   return (
     <div className="page">
@@ -106,6 +126,23 @@ export function RunsPage() {
                 {items.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="filter-group">
+              <select
+                className="select select-sm"
+                aria-label="时间范围"
+                value={rangeFilter}
+                onChange={(event) => {
+                  setRangeFilter(event.target.value);
+                  setOffset(0);
+                }}
+              >
+                {TIME_RANGES.map((range) => (
+                  <option key={range.value} value={range.value}>
+                    {range.label}
                   </option>
                 ))}
               </select>

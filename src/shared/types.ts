@@ -84,6 +84,12 @@ export interface CredentialDto {
 }
 
 /** 仪表盘趋势：某一 UTC 日的运行次数与失败次数。 */
+/** 仪表盘失败原因排行：按错误摘要归并后的次数。 */
+export interface RunFailureReasonDto {
+  reason: string;
+  count: number;
+}
+
 export interface RunActivityPointDto {
   /** YYYY-MM-DD */
   date: string;
@@ -472,8 +478,15 @@ export const testConnectionSchema = z
 export const runListQuerySchema = z.object({
   itemId: z.coerce.number().int().positive().optional(),
   status: z.enum(['running', 'success', 'failed', 'conflict']).optional(),
+  /** ISO 时间戳：只返回开始时间不早于该时刻的运行。 */
+  since: z.string().datetime({ offset: true }).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
+});
+
+export const runFailureQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(90).default(7),
+  limit: z.coerce.number().int().min(1).max(20).default(5),
 });
 
 /* ------------------------------------------------------------------ */

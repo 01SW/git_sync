@@ -74,6 +74,47 @@ describe('运行记录 API', () => {
     return new Date(Date.now() - minutesAgo * 60_000).toISOString();
   }
 
+  it('按 since 时间筛选运行记录', async () => {
+    const recent = seedRun('success', { startedAt: iso(5) });
+    seedRun('success', { startedAt: iso(180) });
+
+    const cutoff = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const response = await h.app.inject({
+      method: 'GET',
+      url: `/api/runs?since=${encodeURIComponent(cutoff)}`,
+      headers: authHeaders(cookie),
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as { total: number; runs: RunDto[] };
+    expect(body.total).toBe(1);
+    expect(body.runs[0]!.id).toBe(recent);
+  });
+
+  it('按摘要归并失败原因并排序', async () => {
+    seedRun('failed', { startedAt: iso(10), summary: '拉取源仓库失败' });
+    seedRun('failed', { startedAt: iso(20), summary: '拉取源仓库失败' });
+    seedRun('conflict', { startedAt: iso(30), summary: '合并冲突：main（1 个文件）' });
+    seedRun('conflict', { startedAt: iso(40), summary: '合并冲突：dev（2 个文件）' });
+    seedRun('success', { startedAt: iso(50), summary: '无变更' });
+
+    const response = await h.app.inject({
+      method: 'GET',
+      url: '/api/runs/failures?days=7&limit=5',
+      headers: authHeaders(cookie),
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as {
+      days: number;
+      reasons: Array<{ reason: string; count: number }>;
+    };
+    expect(body.days).toBe(7);
+    // 次数相同按摘要升序（UTF-8 字节序），因此「合并冲突」在前
+    expect(body.reasons).toEqual([
+      { reason: '合并冲突', count: 2 },
+      { reason: '拉取源仓库失败', count: 2 },
+    ]);
+  });
+
   it('按天汇总最近 N 天的运行与失败次数', async () => {
     const now = new Date();
     const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));

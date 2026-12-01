@@ -126,6 +126,7 @@ export interface RunFinishPayload {
 export interface RunListQuery {
   itemId?: number;
   status?: RunStatus;
+  since?: string;
   limit: number;
   offset: number;
 }

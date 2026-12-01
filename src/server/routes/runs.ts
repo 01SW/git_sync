@@ -1,5 +1,9 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { runActivityQuerySchema, runListQuerySchema } from '../../shared/types.js';
+import {
+  runActivityQuerySchema,
+  runFailureQuerySchema,
+  runListQuerySchema,
+} from '../../shared/types.js';
 import type { AppContext } from '../services/context.js';
 import { mapRunDto } from './dto.js';
 import { notFound, parseIdParam } from './helpers.js';
@@ -16,6 +20,7 @@ export const runsRoutes: FastifyPluginAsync<RunsRoutesOptions> = async (app, opt
     const { total, runs } = stores.runs.list({
       itemId: query.itemId,
       status: query.status,
+      since: query.since,
       limit: query.limit,
       offset: query.offset,
     });
@@ -46,6 +51,15 @@ export const runsRoutes: FastifyPluginAsync<RunsRoutesOptions> = async (app, opt
       return { date, total: row?.total ?? 0, failed: row?.failed ?? 0 };
     });
     return { days, points };
+  });
+
+  app.get('/runs/failures', async (request) => {
+    const query = runFailureQuerySchema.parse(request.query ?? {});
+    const since = new Date(Date.now() - query.days * 24 * 3600 * 1000).toISOString();
+    return {
+      days: query.days,
+      reasons: stores.runs.failureReasons(since, query.limit),
+    };
   });
 
   app.get<{ Params: { id: string } }>('/runs/:id', async (request, reply) => {

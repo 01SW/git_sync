@@ -6,6 +6,7 @@ import {
   ApiError,
   deleteItem,
   getRunActivity,
+  getRunFailures,
   getSettings,
   listItems,
   listRuns,
@@ -41,6 +42,7 @@ import type {
   ItemLastStatus,
   RunActivityPointDto,
   RunDto,
+  RunFailureReasonDto,
   SettingsDto,
 } from '../../shared/types';
 import {
@@ -107,6 +109,40 @@ function credentialKeysOf(item: ItemDto): string[] {
   if (item.sourceCredentialName) keys.push(`${CREDENTIAL_PREFIX}${item.sourceCredentialName}`);
   if (item.targetCredentialName) keys.push(`${CREDENTIAL_PREFIX}${item.targetCredentialName}`);
   return keys;
+}
+
+function FailureCard({ reasons }: { reasons: RunFailureReasonDto[] }) {
+  const max = Math.max(1, ...reasons.map((entry) => entry.count));
+  return (
+    <section className="card failure-card">
+      <header className="failure-head">
+        <h2 className="card-title">近 7 天失败原因</h2>
+        <Link to="/runs?status=failed" className="link-sm">
+          查看运行记录
+        </Link>
+      </header>
+      {reasons.length === 0 ? (
+        <p className="failure-empty">最近 7 天没有失败或冲突</p>
+      ) : (
+        <ul className="failure-list">
+          {reasons.map((entry) => (
+            <li className="failure-item" key={entry.reason}>
+              <span className="failure-label" title={entry.reason}>
+                {entry.reason}
+              </span>
+              <span className="failure-track">
+                <span
+                  className="failure-bar"
+                  style={{ width: `${Math.max(6, (entry.count / max) * 100)}%` }}
+                />
+              </span>
+              <span className="failure-count">{entry.count}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 function StatCard({
@@ -233,6 +269,7 @@ export function DashboardPage() {
   const [runs, setRuns] = useState<RunDto[]>([]);
   const [runtime, setRuntime] = useState<SettingsDto | null>(null);
   const [activity, setActivity] = useState<RunActivityPointDto[]>([]);
+  const [failures, setFailures] = useState<RunFailureReasonDto[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -250,16 +287,19 @@ export function DashboardPage() {
 
   const load = useCallback(async () => {
     try {
-      const [itemsResponse, runsResponse, settingsResponse, activityResponse] = await Promise.all([
-        listItems(),
-        listRuns({ limit: 200 }).catch(() => null),
-        getSettings().catch(() => null),
-        getRunActivity(7).catch(() => null),
-      ]);
+      const [itemsResponse, runsResponse, settingsResponse, activityResponse, failureResponse] =
+        await Promise.all([
+          listItems(),
+          listRuns({ limit: 200 }).catch(() => null),
+          getSettings().catch(() => null),
+          getRunActivity(7).catch(() => null),
+          getRunFailures(7, 5).catch(() => null),
+        ]);
       setItems(itemsResponse.items);
       setRuns(runsResponse?.runs ?? []);
       setRuntime(settingsResponse);
       setActivity(activityResponse?.points ?? []);
+      setFailures(failureResponse?.reasons ?? []);
       setLoadError(null);
       setGlobalError(null);
     } catch (error) {
@@ -781,7 +821,10 @@ export function DashboardPage() {
         )}
       </div>
 
-      <ActivityCard points={activity} />
+      <div className="dashboard-band">
+        <ActivityCard points={activity} />
+        <FailureCard reasons={failures} />
+      </div>
 
       <section className="card table-card">
         <header className="card-head">

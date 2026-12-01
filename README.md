@@ -29,21 +29,31 @@
 
 ## 界面预览
 
-| 仪表盘 | 运行记录与 git 日志 |
+| 仪表盘（统计卡可点击联动筛选、近 7 天趋势） | 运行记录与展开的 git 日志 |
 | --- | --- |
 | ![仪表盘](docs/screenshots/dashboard.png) | ![运行记录](docs/screenshots/runs-log.png) |
 
-| 同步项配置（所有分支 / 内联新建凭据） | 同步项详情 |
+| 同步项配置（所有分支 / 标签同步） | 同步项详情（地址 / 配置 / 状态分区） |
 | --- | --- |
 | ![同步项配置](docs/screenshots/item-form.png) | ![同步项详情](docs/screenshots/item-detail.png) |
 
-| 凭据管理（SSH 公钥 / 指纹） | 生成 SSH 密钥 |
+| Gitea 备份实例（搜索 / 筛选 / 分组） | 仓库列表（按备份状态与仓库类型筛选） |
 | --- | --- |
-| ![凭据管理](docs/screenshots/credentials.png) | ![生成 SSH 密钥](docs/screenshots/credentials-generate.png) |
+| ![Gitea 备份](docs/screenshots/gitea-list.png) | ![仓库列表](docs/screenshots/gitea-detail.png) |
 
-| 邮件与系统设置 | 新建凭据（SSH 生成 / 粘贴私钥 / HTTPS） |
+| 凭据管理（SSH 公钥 / 指纹） | 新建凭据（生成 / 粘贴私钥 / HTTPS） |
 | --- | --- |
-| ![设置](docs/screenshots/settings.png) | ![新建凭据](docs/screenshots/credential-modal.png) |
+| ![凭据管理](docs/screenshots/credentials.png) | ![新建凭据](docs/screenshots/credential-modal.png) |
+
+| 邮件与系统设置（保存栏吸底） | 生成 SSH 密钥 |
+| --- | --- |
+| ![设置](docs/screenshots/settings.png) | ![生成 SSH 密钥](docs/screenshots/credentials-generate.png) |
+
+深色模式（默认跟随系统，也可在顶栏一键切换）：
+
+| 仪表盘 | 同步项详情 |
+| --- | --- |
+| ![仪表盘·深色](docs/screenshots/dashboard-dark.png) | ![同步项详情·深色](docs/screenshots/item-detail-dark.png) |
 
 登录页：![登录](docs/screenshots/login.png)
 

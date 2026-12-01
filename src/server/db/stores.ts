@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { DEFAULT_SETTINGS, DEFAULT_SMTP } from '../../shared/types.js';
 import { nowIso } from '../util.js';
+import { createGiteaStores, type GiteaStores } from './giteaStores.js';
 import type {
   CredentialCreatePayload,
   CredentialRecord,
@@ -573,7 +574,7 @@ export class SettingsStore {
 /* Container                                                           */
 /* ------------------------------------------------------------------ */
 
-export interface Stores {
+export interface Stores extends GiteaStores {
   items: ItemStore;
   runs: RunStore;
   credentials: CredentialStore;
@@ -588,5 +589,6 @@ export function createStores(db: DatabaseSync): Stores {
     credentials: new CredentialStore(db),
     sessions: new SessionStore(db),
     settings: new SettingsStore(db),
+    ...createGiteaStores(db),
   };
 }

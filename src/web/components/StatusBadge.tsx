@@ -1,6 +1,13 @@
 /** 状态徽标：同步项状态、运行状态、凭据类型、调度器状态等。 */
 import type { ReactNode } from 'react';
-import type { CredentialType, ItemLastStatus, RunStatus } from '../../shared/types';
+import type {
+  CredentialType,
+  GiteaInstanceLastStatus,
+  GiteaRepoLastStatus,
+  GiteaRunStatus,
+  ItemLastStatus,
+  RunStatus,
+} from '../../shared/types';
 import { cn } from '../utils';
 
 export type BadgeTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'primary';
@@ -85,4 +92,59 @@ export function SchedulerBadge({ running }: { running: boolean }) {
 
 export function TriggerBadge({ trigger }: { trigger: 'schedule' | 'manual' }) {
   return <Badge tone="neutral">{trigger === 'manual' ? '手动' : '定时'}</Badge>;
+}
+
+const GITEA_INSTANCE_STATUS_META: Record<
+  GiteaInstanceLastStatus,
+  { label: string; tone: BadgeTone }
+> = {
+  never: { label: '从未运行', tone: 'neutral' },
+  running: { label: '备份中', tone: 'info' },
+  success: { label: '成功', tone: 'success' },
+  partial: { label: '部分完成', tone: 'warning' },
+  failed: { label: '失败', tone: 'danger' },
+  blocked: { label: '等待确认', tone: 'warning' },
+};
+
+export function GiteaInstanceStatusBadge({ status }: { status: GiteaInstanceLastStatus }) {
+  const meta = GITEA_INSTANCE_STATUS_META[status] ?? GITEA_INSTANCE_STATUS_META.never;
+  return (
+    <Badge tone={meta.tone} dot pulse={status === 'running'}>
+      {meta.label}
+    </Badge>
+  );
+}
+
+const GITEA_REPO_STATUS_META: Record<GiteaRepoLastStatus, { label: string; tone: BadgeTone }> = {
+  never: { label: '未备份', tone: 'neutral' },
+  active: { label: '已备份', tone: 'success' },
+  updated: { label: '有更新', tone: 'primary' },
+  unchanged: { label: '无变化', tone: 'neutral' },
+  skipped: { label: '已跳过', tone: 'neutral' },
+  missing: { label: '缺失待确认', tone: 'warning' },
+  error: { label: '失败', tone: 'danger' },
+  trashed: { label: '回收站', tone: 'warning' },
+  purged: { label: '已清理', tone: 'neutral' },
+};
+
+export function GiteaRepoStatusBadge({ status }: { status: GiteaRepoLastStatus }) {
+  const meta = GITEA_REPO_STATUS_META[status] ?? GITEA_REPO_STATUS_META.never;
+  return <Badge tone={meta.tone}>{meta.label}</Badge>;
+}
+
+const GITEA_RUN_STATUS_META: Record<GiteaRunStatus, { label: string; tone: BadgeTone }> = {
+  running: { label: '运行中', tone: 'info' },
+  success: { label: '成功', tone: 'success' },
+  partial: { label: '部分完成', tone: 'warning' },
+  failed: { label: '失败', tone: 'danger' },
+  blocked: { label: '等待确认', tone: 'warning' },
+};
+
+export function GiteaRunStatusBadge({ status }: { status: GiteaRunStatus }) {
+  const meta = GITEA_RUN_STATUS_META[status] ?? GITEA_RUN_STATUS_META.running;
+  return (
+    <Badge tone={meta.tone} dot pulse={status === 'running'}>
+      {meta.label}
+    </Badge>
+  );
 }

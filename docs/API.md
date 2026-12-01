@@ -303,6 +303,106 @@ SMTP 未配置：`400 { "error": "smtp_not_configured", "message": "请先配置
 
 ---
 
+## Gitea 全盘备份
+
+该功能与「同步项」完全独立：同一个仓库可以同时被同步项和 Gitea 备份各自处理，互不影响。
+所有接口都要求登录；实例配置中的 `tokenCredentialId` 必须指向 `type=https_token` 的凭据。
+
+### GET /api/gitea/instances
+返回所有实例（含仓库计数、回收站、下次运行时间等统计）。
+
+```json
+{ "instances": [{ "id": 1, "name": "生产 Gitea", "baseUrl": "https://git.example.com", "enabled": true,
+  "dailyAt": "03:00", "retentionDays": 7, "repoCount": 147, "activeCount": 146,
+  "trashedCount": 1, "pendingPurgeCount": 1, "lastStatus": "success", "nextRunAt": "..." }] }
+```
+
+### POST /api/gitea/instances
+请求（除前三项外均可省略，使用默认值）：
+
+```json
+{ "name": "生产 Gitea", "baseUrl": "https://git.example.com", "tokenCredentialId": 1,
+  "enabled": true, "dailyAt": "03:00", "retentionDays": 7, "concurrency": 2,
+  "includeArchived": true, "includeForks": true, "includeWikis": false, "fetchLfs": false,
+  "excludePattern": "^scratch/", "timeoutSeconds": 3600,
+  "guardPercent": 20, "guardMin": 5, "confirmScans": 2, "alertEmails": null }
+```
+
+响应 `201`：`{ "instance": GiteaInstanceDto }`。
+
+- `dailyAt`：`HH:MM`，按服务器时区解释。
+- `retentionDays`：0–3650，0 表示永不自动清理回收站。
+- `guardPercent` / `guardMin` / `confirmScans`：删除安全阀（见设计文档 §7）。
+- `excludePattern`：匹配 `owner/repo` 的正则，非法正则返回 400。
+
+### GET /api/gitea/instances/:id
+单个实例详情（`GiteaInstanceDto`）。
+
+### PUT /api/gitea/instances/:id
+与 POST 相同的完整请求体；运行中的实例返回 `409`。修改 `retentionDays` 会重算回收站到期时间。
+
+### DELETE /api/gitea/instances/:id?purgeData=true
+- 默认（`purgeData` 缺省/false）：删除配置，数据目录移动到 `DATA_DIR/gitea/_orphaned/`，返回
+  `{ "ok": true, "orphanedTo": "/data/gitea/_orphaned/1-..." }`。
+- `purgeData=true`：同时彻底删除本地镜像与回收站。
+- 运行中返回 `409`。
+
+### POST /api/gitea/instances/:id/toggle
+启用/停用定时备份，返回 `{ "instance": ... }`。
+
+### POST /api/gitea/instances/:id/test
+只读探测：`/version`、`/user`、仓库总数、总大小，并对第一个仓库执行一次 `git ls-remote --heads`。
+不会克隆、创建或删除任何远端仓库。
+
+```json
+{ "ok": true, "message": "连接成功：147 个仓库（管理员）", "version": "1.22.0",
+  "user": "admin", "isAdmin": true, "repoCount": 147, "totalSizeKb": 7171975,
+  "gitProbe": "Git 访问成功（owner/repo：3 个分支）" }
+```
+
+### POST /api/gitea/instances/:id/run
+请求体可选：`{ "forceDeletion": false }`。`forceDeletion=true` 仅用于人工确认安全阀后执行删除。
+响应 `202 { "queued": true, "runId": 1, "message": "已加入备份队列" }`；运行中返回 `409`。
+
+### POST /api/gitea/instances/:id/deletion-hold
+请求：`{ "action": "confirm" | "dismiss" }`。
+- `confirm`：入队一次 `forceDeletion` 运行，把已确认 404 的仓库移入回收站，返回 `202`。
+- `dismiss`：解除暂停、清零缺失计数，返回 `200`。
+
+### GET /api/gitea/instances/:id/repos?state=&q=&limit=50&offset=0
+分页返回仓库列表（`GiteaRepoDto`）。`state` 可选 `active|trashed|purged`，`q` 搜索 `full_name`。
+
+### GET /api/gitea/instances/:id/repos/:repoId
+单仓库详情，额外返回 `refs`（`refname → sha`）快照。
+
+### GET /api/gitea/instances/:id/trash
+回收站列表（等价于 `state=trashed`），包含 `deletedAt` / `purgeAfter`。
+
+### POST /api/gitea/instances/:id/repos/:repoId/restore
+从回收站恢复；目标目录已存在或实例运行中返回 `409`。
+
+### DELETE /api/gitea/instances/:id/repos/:repoId
+立即彻底删除回收站中的仓库；仅 `state=trashed` 可用。
+
+### GET /api/gitea/instances/:id/runs?limit=20&offset=0
+运行记录分页，返回 `GiteaRunDto`（含 `stats` / `detail` / `logPath`）。
+
+### GET /api/gitea/runs/:id
+单次运行详情；`detail.changes` 为变更/错误明细（有上限）。
+
+### GET /api/gitea/runs/:id/log
+下载完整运行日志（`text/plain`，`Content-Disposition: attachment`）。
+
+### GET /api/gitea/instances/:id/events?limit=50
+最近事件流水（新增/重命名/缺失/回收站/清理/错误）。
+
+### 运行状态与安全阀
+- 运行状态：`running | success | partial | failed | blocked`。
+- `blocked` 表示本轮检测到批量仓库消失，已暂停自动清理；UI 显示横幅，需人工 `confirm` 或 `dismiss`。
+- 非管理员 Token：只备份可见仓库，**不会**执行自动删除，状态里会带 `isAdmin=false` 提示。
+
+---
+
 ## 邮件告警行为（后端内部，供 UI 文案参考）
 
 - 触发条件：拉取/克隆失败、推送失败、合并冲突。

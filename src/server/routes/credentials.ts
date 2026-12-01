@@ -140,6 +140,13 @@ export const credentialsRoutes: FastifyPluginAsync<CredentialsRoutesOptions> = a
 
     const input = credentialUpdateSchema.parse(request.body ?? {});
     const nextType = input.type ?? current.type;
+    if (
+      current.type === 'https_token' &&
+      nextType !== 'https_token' &&
+      stores.giteaInstances.countUsingCredential(id) > 0
+    ) {
+      throw new ApiError(409, 'conflict', '该凭据正在被 Gitea 全盘备份实例使用，不能改为 SSH 密钥');
+    }
     const newSecret = input.secret;
     const replacingSecret = newSecret !== undefined && newSecret.length > 0;
 
@@ -228,6 +235,9 @@ export const credentialsRoutes: FastifyPluginAsync<CredentialsRoutesOptions> = a
     if (id === null) return notFound(reply, '凭据不存在');
     if (!stores.credentials.get(id)) return notFound(reply, '凭据不存在');
     const unlinkedItems = stores.credentials.countItemsUsing(id);
+    if (stores.giteaInstances.countUsingCredential(id) > 0) {
+      throw new ApiError(409, 'conflict', '该凭据正在被 Gitea 全盘备份实例使用，请先修改或删除对应实例');
+    }
     stores.credentials.delete(id);
     return { ok: true, unlinkedItems };
   });

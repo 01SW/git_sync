@@ -213,6 +213,17 @@ export function formatVersion(version: string | null | undefined): string {
   return version.startsWith('v') ? version : `v${version}`;
 }
 
+/** KB → 人类可读大小（Gitea API 的 size 单位是 KB）。 */
+export function formatSizeKb(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value) || value < 0) return '—';
+  return formatBytes(value * 1024);
+}
+
+/** HH:MM → 每天 HH:MM。 */
+export function formatDailyAt(value: string | null | undefined): string {
+  return value && /^\d{2}:\d{2}$/.test(value) ? `每天 ${value}` : '—';
+}
+
 export function formatCount(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '0';
   if (value >= 100000) return `${(value / 10000).toFixed(0)} 万`;
@@ -223,7 +234,8 @@ export function formatCount(value: number | null | undefined): string {
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 /* ------------------------------------------------------------------ */

@@ -123,3 +123,64 @@ docker compose up -d --build && curl -fsS localhost:8080/api/health
 - `redactSecrets` 忽略 <4 字符的极短 secret；建议使用足够长的 token/口令。
 - 空目标仓库首次推送后部分平台仍需手动把默认分支设置为已同步分支（README FAQ 已说明）。
 - 队列中的运行 `startedAt` 为真实执行开始时间，排队期间 UI 会显示运行中（入队即创建记录）。
+
+## 7. Gitea 全盘备份核验（2026-12-01）
+
+新增功能与「同步项」独立，单独核验：
+
+| 项目 | 结果 |
+| --- | --- |
+| 单元 / 接口 / 集成测试 | `pnpm test`：**38 文件 / 254 用例全部通过**（新增 `test/gitea` 6 文件） |
+| 真实 Git 协议端到端 | `test/gitea/backup.test.ts`：本地 smart-HTTP Git + 假 Gitea API，覆盖克隆、增量 refs、重命名、删除→回收站、到期清理、安全阀、人工确认、非管理员 Token |
+| 类型 / 构建 | `pnpm typecheck`、`pnpm build` 0 错误 |
+| 真实 Gitea 只读冒烟 | 对 `https://git.ws01.ltd` 执行 `/version`、`/user`、`/repos/search` 与单仓库 `ls-remote`：**147 个仓库、约 7.17 GB、管理员 Token**，耗时约 5.4s，未创建/修改/删除任何远端仓库 |
+| 临时 Gitea 全链路 | Docker 启动两个临时 Gitea（真实 API + Git HTTP），用最终构建跑通克隆、增量、分支/标签删除、重命名、删除回收站/恢复/清理、安全阀、非管理员、Wiki、空仓库、调度 |
+
+核验要点：
+
+- 删除判定只在「管理员 Token + 列表完整 + 按 repo id 404 确认 + 连续 N 轮」同时成立时执行；
+- 单轮批量消失触发安全阀 → run 状态 `blocked`，目录零移动，UI 可人工确认或忽略；
+- 回收站移动/清理/恢复均做路径包含与符号链接校验；
+- 真实冒烟使用的 Token 未写入仓库文件、日志或测试夹具。
+
+
+### 7.1 临时 Gitea 全链路测试（2026-12-01）
+
+使用 `test/real/gitea/setup.sh` 启动两个隔离的 Gitea 容器（真实 REST API + smart HTTP Git），
+本服务指向临时实例，执行了以下场景：
+
+- 首次备份 2 个仓库（含中文分支 `功能/测试`、annotated/lightweight 标签）→ 镜像 refs 与远端一致；
+- 新增提交、分支、标签 → 下一轮只 fetch 变化仓库，镜像 refs 正确；
+- 删除远端分支/标签 → 镜像跟随 prune；
+- 仓库重命名（id 不变）→ 不重新克隆，`origin` 更新为新 URL，旧名字被新仓库复用后不会串仓；
+- 删除仓库 → 第 1 轮标记 `missing`（不再误报失败），第 2 轮移入 `trash/`，保留 7 天；
+- 回收站恢复、手动彻底删除、自动到期清理（回填 `purge_after` 后重启触发维护）均正常；
+- 安全阀：批量消失 → `blocked` + 零移动；人工确认后移入回收站；
+- 非管理员 Token：可见仓库正常备份，不可见/已删仓库只跳过，不删除本地数据；
+- Wiki：真实创建 Wiki 页面后镜像 `wiki.git`；未初始化 Wiki 视为正常空 Wiki；
+- 空仓库、归档仓库（`includeArchived=false` 时跳过）、每日调度触发均正常；
+- LFS：在带 `git-lfs` 的临时容器中验证 `git clone --mirror` 后的裸仓库执行 `git lfs fetch --all origin` 能拉取对象（宿主机未安装 git-lfs，Docker 镜像已加入）。
+
+期间发现并修复的问题：
+
+1. 仓库重命名但 refs 未变时，镜像 `origin` 仍指向旧 URL → 在无变化路径补 `ensureOrigin`；
+2. 删除宽限期内，缺失仓库被同步循环重试，误报为 `failed/partial` → 缺失仓库不参与同步，状态改为 `missing`；
+3. 非管理员 Token 看不到的旧仓库每轮尝试 `ls-remote` 失败 → 非管理员模式跳过不可见仓库；
+4. 未初始化 Wiki 被当作失败导致 `partial` → 识别 404/未找到并作为正常空 Wiki；
+5. 删除候选必须以本轮 404 确认为前提 → 增加 `confirmedMissingIds`，确认失败时绝不移动数据。
+
+### 7.2 第二轮审查补充（同日）
+
+在独立只读审查后又做了第二轮修正，并补了回归测试：
+
+- 分页改为**只有空页才结束**，短页不再提前终止；`complete` 必须有可信的 `X-Total-Count`，否则禁用删除；
+- 本地 `for-each-ref` 失败时不再把远端快照写成已同步，避免下一轮误判 `unchanged`；
+- 无变化路径也校验本地 refs；`mirror.git` 缺 `refs/` 视为损坏并重新克隆；
+- restore / purge / delete / maintenance 统一加每实例互斥锁，避免与运行或彼此并发；
+- restore/purge 支持崩溃后幂等恢复，并会识别 `trash_path=null` 的历史回收站条目；
+- 自动 revive 前校验 `trash_path`，拒绝回收站之外的目录；
+- 小实例“全库消失”无条件触发人工确认；
+- LFS/Wiki/manifest/清理失败等 warning-only `partial` 也会发告警；
+- 连接测试遇到不完整列表返回失败而不是绿色成功；
+- 默认分支变化时同步修正镜像 `HEAD`；
+- 人类可读 `by-name` 索引不再为缺失镜像创建断链。

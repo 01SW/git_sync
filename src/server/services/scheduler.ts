@@ -1,6 +1,7 @@
 import type { AppConfig } from '../config.js';
 import type { Stores } from '../db/stores.js';
 import { errorMessage, nowIso } from '../util.js';
+import type { GiteaBackupService } from './giteaBackupService.js';
 import type { SyncService } from './syncService.js';
 
 const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -9,6 +10,7 @@ export interface SchedulerDeps {
   config: AppConfig;
   stores: Stores;
   syncService: SyncService;
+  giteaService?: GiteaBackupService;
   logger?: { error(message: string): void; info?(message: string): void };
 }
 
@@ -42,6 +44,14 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
         const due = lastRunMs === null || now >= lastRunMs + item.intervalSeconds * 1000;
         if (!due) continue;
         syncService.enqueue(item.id, 'schedule');
+      }
+
+      if (deps.giteaService) {
+        try {
+          await deps.giteaService.tick(new Date(now));
+        } catch (err) {
+          deps.logger?.error(`[scheduler] Gitea 备份调度失败：${errorMessage(err)}`);
+        }
       }
 
       if (lastCleanupAt === null || now - lastCleanupAt >= CLEANUP_INTERVAL_MS) {

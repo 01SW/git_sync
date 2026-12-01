@@ -38,19 +38,24 @@ src/
 │   ├── routes/              # auth / items / runs / credentials / settings / health
 │   ├── services/
 │   │   ├── syncService.ts   # 执行队列 + 单次同步编排 + 告警判定
-│   │   ├── scheduler.ts     # 定时扫描到期同步项 + 每日清理
+│   │   ├── giteaBackupService.ts # Gitea 全盘备份（独立队列/回收站/告警）
+│   │   ├── scheduler.ts     # 定时扫描到期同步项 + Gitea 每日任务 + 清理
 │   │   └── mailer.ts        # SMTP 发送（失败/冲突/恢复/测试）
 │   ├── git/
 │   │   ├── exec.ts          # git 子进程封装（超时、日志脱敏）
 │   │   ├── auth.ts          # SSH key / HTTPS token → git 运行环境
 │   │   ├── engine.ts        # createGitEngine()：同步与镜像备份算法
 │   │   └── types.ts         # GitEngine 接口契约
+│   ├── gitea/               # Gitea 全盘备份：API 客户端 / 镜像 / 对账 / 调度 / manifest
 │   ├── db/                  # schema/迁移 + 各实体 Store
 │   └── security/            # AES-GCM SecretBox、scrypt、凭据编解码
 └── web/                     # React 管理界面（Vite 构建到 dist/web）
 ```
 
 单进程、单 SQLite 连接；调度器与执行队列均在进程内。重启后：进行中的运行被标记为失败，过期的同步项会立即补跑一次。
+
+Gitea 全盘备份是独立模块（独立表、队列、运行记录与回收站），与同步项互不影响；设计细节见
+[GITEA_BACKUP_DESIGN.md](GITEA_BACKUP_DESIGN.md)。
 
 ## 4. 同步算法
 

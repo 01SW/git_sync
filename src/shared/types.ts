@@ -465,6 +465,302 @@ export const runListQuerySchema = z.object({
 });
 
 /* ------------------------------------------------------------------ */
+/* Gitea full backup                                                   */
+/* ------------------------------------------------------------------ */
+
+export type GiteaRepoState = 'active' | 'trashed' | 'purged';
+
+export type GiteaRepoLastStatus =
+  | 'never'
+  | 'active'
+  | 'updated'
+  | 'unchanged'
+  | 'skipped'
+  | 'missing'
+  | 'error'
+  | 'trashed'
+  | 'purged';
+
+export type GiteaInstanceLastStatus =
+  | 'never'
+  | 'running'
+  | 'success'
+  | 'partial'
+  | 'failed'
+  | 'blocked';
+
+export type GiteaRunStatus = 'running' | 'success' | 'partial' | 'failed' | 'blocked';
+
+export type GiteaChangeKind =
+  | 'discovered'
+  | 'updated'
+  | 'renamed'
+  | 'missing'
+  | 'trashed'
+  | 'restored'
+  | 'purged'
+  | 'skipped'
+  | 'error';
+
+export interface GiteaRunStats {
+  scanComplete: boolean;
+  isAdmin: boolean;
+  totalRepos: number;
+  activeRepos: number;
+  addedRepos: number;
+  renamedRepos: number;
+  changedRepos: number;
+  failedRepos: number;
+  skippedRepos: number;
+  trashedRepos: number;
+  restoredRepos: number;
+  purgedRepos: number;
+  missingRepos: number;
+  addedRefs: number;
+  updatedRefs: number;
+  deletedRefs: number;
+  totalSizeKb: number;
+  guardTriggered: boolean;
+  deletionHold: boolean;
+  diskFull: boolean;
+}
+
+export interface GiteaRepoChange {
+  remoteId: number;
+  fullName: string;
+  kind: GiteaChangeKind;
+  oldFullName?: string | null;
+  refs?: { added: string[]; updated: string[]; deleted: string[] };
+  detail?: string | null;
+}
+
+export interface GiteaRunDetail {
+  changes: GiteaRepoChange[];
+  errors: { remoteId: number; fullName: string; message: string }[];
+  warnings: string[];
+}
+
+export interface GiteaInstanceDto {
+  id: number;
+  name: string;
+  baseUrl: string;
+  tokenCredentialId: number;
+  tokenCredentialName: string | null;
+  enabled: boolean;
+  dailyAt: string;
+  retentionDays: number;
+  concurrency: number;
+  includeArchived: boolean;
+  includeForks: boolean;
+  includeWikis: boolean;
+  fetchLfs: boolean;
+  excludePattern: string | null;
+  timeoutSeconds: number;
+  guardPercent: number;
+  guardMin: number;
+  confirmScans: number;
+  alertEmails: string | null;
+  isAdmin: boolean | null;
+  deletionHold: boolean;
+  repoCount: number;
+  activeCount: number;
+  trashedCount: number;
+  pendingPurgeCount: number;
+  totalSizeKb: number;
+  lastRunAt: string | null;
+  lastStatus: GiteaInstanceLastStatus;
+  lastMessage: string | null;
+  lastSuccessAt: string | null;
+  nextRunAt: string | null;
+  consecutiveFailures: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GiteaRepoDto {
+  id: number;
+  instanceId: number;
+  remoteId: number;
+  owner: string;
+  name: string;
+  fullName: string;
+  cloneUrl: string | null;
+  defaultBranch: string | null;
+  isPrivate: boolean;
+  isArchived: boolean;
+  isFork: boolean;
+  isEmpty: boolean;
+  hasWiki: boolean;
+  sizeKb: number;
+  state: GiteaRepoState;
+  refCount: number;
+  branchCount: number;
+  tagCount: number;
+  headSha: string | null;
+  headBranch: string | null;
+  lastCommitAt: string | null;
+  lastCommitSubject: string | null;
+  lastCommitAuthor: string | null;
+  lastCheckedAt: string | null;
+  lastSyncedAt: string | null;
+  lastChangeAt: string | null;
+  lastStatus: GiteaRepoLastStatus;
+  lastError: string | null;
+  missingCount: number;
+  deletedAt: string | null;
+  purgeAfter: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GiteaRepoDetailDto extends GiteaRepoDto {
+  refs: Record<string, string>;
+}
+
+export interface GiteaRunDto {
+  id: number;
+  instanceId: number;
+  instanceName: string | null;
+  trigger: RunTrigger;
+  status: GiteaRunStatus;
+  startedAt: string;
+  finishedAt: string | null;
+  durationMs: number | null;
+  summary: string;
+  error: string | null;
+  stats: GiteaRunStats | null;
+  detail: GiteaRunDetail | null;
+  alertSent: boolean;
+  logPath: string | null;
+  logBytes: number | null;
+}
+
+export interface GiteaTestResult {
+  ok: boolean;
+  message: string;
+  version: string | null;
+  user: string | null;
+  isAdmin: boolean | null;
+  repoCount: number | null;
+  totalSizeKb: number | null;
+  gitProbe: string | null;
+}
+
+export interface GiteaInstanceInput {
+  name: string;
+  baseUrl: string;
+  tokenCredentialId: number;
+  enabled?: boolean;
+  dailyAt?: string;
+  retentionDays?: number;
+  concurrency?: number;
+  includeArchived?: boolean;
+  includeForks?: boolean;
+  includeWikis?: boolean;
+  fetchLfs?: boolean;
+  excludePattern?: string | null;
+  timeoutSeconds?: number;
+  guardPercent?: number;
+  guardMin?: number;
+  confirmScans?: number;
+  alertEmails?: string | null;
+}
+
+const GITEA_DAILY_AT_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const giteaBaseUrlSchema = z
+  .string()
+  .trim()
+  .min(1, '地址不能为空')
+  .max(2000, '地址过长')
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      return (
+        (url.protocol === 'http:' || url.protocol === 'https:') &&
+        url.username === '' &&
+        url.password === '' &&
+        url.search === '' &&
+        url.hash === ''
+      );
+    } catch {
+      return false;
+    }
+  }, '请输入 http(s) 地址，且不要包含用户名、密码、查询参数')
+  .transform((value) => value.replace(/\/+$/, ''));
+
+const giteaExcludePatternSchema = z
+  .string()
+  .trim()
+  .max(500, '排除规则过长')
+  .nullable()
+  .optional()
+  .transform((value) => (value && value.length > 0 ? value : null))
+  .refine((value) => {
+    if (value === null) return true;
+    try {
+      new RegExp(value);
+      return true;
+    } catch {
+      return false;
+    }
+  }, '排除规则不是合法的正则表达式');
+
+export const giteaInstanceInputSchema = z
+  .object({
+    name: z.string().trim().min(1, '名称不能为空').max(100, '名称过长'),
+    baseUrl: giteaBaseUrlSchema,
+    tokenCredentialId: z.number().int().positive('请选择访问令牌'),
+    enabled: z.boolean().default(true),
+    dailyAt: z.string().trim().regex(GITEA_DAILY_AT_RE, '时间格式应为 HH:MM').default('03:00'),
+    retentionDays: z.number().int().min(0, '保留天数不能小于 0').max(3650, '保留天数过大').default(7),
+    concurrency: z.number().int().min(1).max(8).default(2),
+    includeArchived: z.boolean().default(true),
+    includeForks: z.boolean().default(true),
+    includeWikis: z.boolean().default(false),
+    fetchLfs: z.boolean().default(false),
+    excludePattern: giteaExcludePatternSchema,
+    timeoutSeconds: z.number().int().min(60).max(86400).default(3600),
+    guardPercent: z.number().int().min(0).max(100).default(20),
+    guardMin: z.number().int().min(0).max(1000).default(5),
+    confirmScans: z.number().int().min(1).max(5).default(2),
+    alertEmails: z
+      .string()
+      .max(1000)
+      .nullable()
+      .optional()
+      .transform((v, ctx) => {
+        try {
+          return normaliseEmailList(v);
+        } catch (err) {
+          ctx.addIssue({ code: 'custom', message: (err as Error).message });
+          return z.NEVER;
+        }
+      }),
+  })
+  .strict();
+
+export type GiteaInstanceInputParsed = z.output<typeof giteaInstanceInputSchema>;
+
+export const giteaRepoQuerySchema = z.object({
+  state: z.enum(['active', 'trashed', 'purged']).optional(),
+  q: z.string().trim().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export const giteaRunQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export const giteaDeletionHoldSchema = z
+  .object({
+    action: z.enum(['confirm', 'dismiss']),
+  })
+  .strict();
+
+/* ------------------------------------------------------------------ */
 /* Defaults                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -493,3 +789,17 @@ export const ITEM_INTERVAL_PRESETS = [
   { label: '每 6 小时', seconds: 21600 },
   { label: '每天', seconds: 86400 },
 ] as const;
+
+export const GITEA_DEFAULTS = {
+  dailyAt: '03:00',
+  retentionDays: 7,
+  concurrency: 2,
+  includeArchived: true,
+  includeForks: true,
+  includeWikis: false,
+  fetchLfs: false,
+  timeoutSeconds: 3600,
+  guardPercent: 20,
+  guardMin: 5,
+  confirmScans: 2,
+} as const;

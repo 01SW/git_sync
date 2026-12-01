@@ -66,7 +66,7 @@ CREATE TABLE settings (
 PRAGMA user_version = 1;
 `;
 
-describe('database migration v1 → v2', () => {
+describe('database migration v1 → v3', () => {
   let dir: string;
   let dbPath: string;
 
@@ -97,7 +97,7 @@ describe('database migration v1 → v2', () => {
     db.close();
   }
 
-  it('adds the v2 columns, preserves existing rows and is idempotent', () => {
+  it('adds the v2/v3 tables, preserves existing rows and is idempotent', () => {
     createV1Database();
     const first = openDatabase(dbPath);
     expect(first.stores.credentials.list()).toHaveLength(1);
@@ -110,7 +110,7 @@ describe('database migration v1 → v2', () => {
     expect(first.stores.runs.list({ limit: 10, offset: 0 }).total).toBe(1);
 
     const version = first.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    expect(version.user_version).toBe(2);
+    expect(version.user_version).toBe(3);
     first.close();
 
     // Re-opening must not run the migration twice (would fail on duplicate column).
@@ -155,6 +155,14 @@ describe('database migration v1 → v2', () => {
     const names = columns.map((column) => column.name);
     expect(names).toContain('public_key');
     expect(names).toContain('fingerprint');
+
+    const tables = database.db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all() as Array<{ name: string }>;
+    const tableNames = tables.map((table) => table.name);
+    for (const table of ['gitea_instances', 'gitea_repos', 'gitea_runs', 'gitea_events']) {
+      expect(tableNames).toContain(table);
+    }
     database.close();
   });
 });

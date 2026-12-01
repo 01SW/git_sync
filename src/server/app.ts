@@ -7,6 +7,7 @@ import { ZodError } from 'zod';
 import { installAuth, LoginRateLimiter } from './plugins/auth.js';
 import { authRoutes } from './routes/auth.js';
 import { credentialsRoutes } from './routes/credentials.js';
+import { giteaRoutes } from './routes/gitea.js';
 import { healthRoutes } from './routes/health.js';
 import { ApiError } from './routes/helpers.js';
 import { itemsRoutes } from './routes/items.js';
@@ -118,6 +119,7 @@ export async function buildApp(
   await app.register(runsRoutes, { prefix: '/api', ctx });
   await app.register(credentialsRoutes, { prefix: '/api', ctx });
   await app.register(settingsRoutes, { prefix: '/api', ctx });
+  await app.register(giteaRoutes, { prefix: '/api', ctx });
 
   /* ---------------------------------------------------------------- */
   /* Static web UI (production) + SPA fallback                         */

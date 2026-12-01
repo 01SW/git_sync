@@ -1,5 +1,25 @@
-import type { CredentialDto, ItemDto, RunDetail, RunDto } from '../../shared/types.js';
-import type { CredentialRecord, ItemRecord, RunRecord } from '../db/types.js';
+import type {
+  CredentialDto,
+  GiteaInstanceDto,
+  GiteaRepoDetailDto,
+  GiteaRepoDto,
+  GiteaRunDetail,
+  GiteaRunDto,
+  GiteaRunStats,
+  ItemDto,
+  RunDetail,
+  RunDto,
+} from '../../shared/types.js';
+import type {
+  CredentialRecord,
+  GiteaInstanceRecord,
+  GiteaRepoCounts,
+  GiteaRepoRecord,
+  GiteaRunRecord,
+  ItemRecord,
+  RunRecord,
+} from '../db/types.js';
+import { nextDailyRunAtIso } from '../gitea/schedule.js';
 import { addSeconds, isPast, nowIso, parseJsonSafe } from '../util.js';
 
 export function mapCredentialDto(record: CredentialRecord): CredentialDto {
@@ -78,4 +98,136 @@ export function mapRunDto(record: RunRecord, includeLog = false): RunDto {
   };
   if (includeLog) dto.log = record.log;
   return dto;
+}
+
+/* ------------------------------------------------------------------ */
+/* Gitea full backup                                                   */
+/* ------------------------------------------------------------------ */
+
+export function mapGiteaInstanceDto(
+  record: GiteaInstanceRecord,
+  counts: GiteaRepoCounts,
+  credentialNames: Map<number, string>,
+  now: string = nowIso(),
+): GiteaInstanceDto {
+  let nextRunAt: string | null = null;
+  if (record.enabled) {
+    const computed = nextDailyRunAtIso(
+      record.dailyAt,
+      record.lastRunAt ?? record.createdAt,
+      new Date(now),
+    );
+    nextRunAt = computed && computed <= now ? now : computed;
+  }
+  return {
+    id: record.id,
+    name: record.name,
+    baseUrl: record.baseUrl,
+    tokenCredentialId: record.tokenCredentialId,
+    tokenCredentialName: credentialNames.get(record.tokenCredentialId) ?? null,
+    enabled: record.enabled,
+    dailyAt: record.dailyAt,
+    retentionDays: record.retentionDays,
+    concurrency: record.concurrency,
+    includeArchived: record.includeArchived,
+    includeForks: record.includeForks,
+    includeWikis: record.includeWikis,
+    fetchLfs: record.fetchLfs,
+    excludePattern: record.excludePattern,
+    timeoutSeconds: record.timeoutSeconds,
+    guardPercent: record.guardPercent,
+    guardMin: record.guardMin,
+    confirmScans: record.confirmScans,
+    alertEmails: record.alertEmails,
+    isAdmin: record.isAdmin,
+    deletionHold: record.deletionHold,
+    repoCount: counts.repoCount,
+    activeCount: counts.activeCount,
+    trashedCount: counts.trashedCount,
+    pendingPurgeCount: counts.pendingPurgeCount,
+    totalSizeKb: counts.totalSizeKb,
+    lastRunAt: record.lastRunAt,
+    lastStatus: record.lastStatus,
+    lastMessage: record.lastMessage,
+    lastSuccessAt: record.lastSuccessAt,
+    nextRunAt,
+    consecutiveFailures: record.consecutiveFailures,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  };
+}
+
+export function mapGiteaRepoDto(record: GiteaRepoRecord): GiteaRepoDto {
+  return {
+    id: record.id,
+    instanceId: record.instanceId,
+    remoteId: record.remoteId,
+    owner: record.owner,
+    name: record.name,
+    fullName: record.fullName,
+    cloneUrl: record.cloneUrl,
+    defaultBranch: record.defaultBranch,
+    isPrivate: record.isPrivate,
+    isArchived: record.isArchived,
+    isFork: record.isFork,
+    isEmpty: record.isEmpty,
+    hasWiki: record.hasWiki,
+    sizeKb: record.sizeKb,
+    state: record.state,
+    refCount: record.branchCount + record.tagCount,
+    branchCount: record.branchCount,
+    tagCount: record.tagCount,
+    headSha: record.headSha,
+    headBranch: record.headBranch,
+    lastCommitAt: record.lastCommitAt,
+    lastCommitSubject: record.lastCommitSubject,
+    lastCommitAuthor: record.lastCommitAuthor,
+    lastCheckedAt: record.lastCheckedAt,
+    lastSyncedAt: record.lastSyncedAt,
+    lastChangeAt: record.lastChangeAt,
+    lastStatus: record.lastStatus,
+    lastError: record.lastError,
+    missingCount: record.missingCount,
+    deletedAt: record.deletedAt,
+    purgeAfter: record.purgeAfter,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  };
+}
+
+export function mapGiteaRepoDetailDto(record: GiteaRepoRecord): GiteaRepoDetailDto {
+  const refs: Record<string, string> = {};
+  if (record.refsJson) {
+    try {
+      const parsed = JSON.parse(record.refsJson) as unknown;
+      if (typeof parsed === 'object' && parsed !== null) {
+        for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+          if (typeof value === 'string') refs[key] = value;
+        }
+      }
+    } catch {
+      // ignore corrupt snapshots; the UI still shows the rest
+    }
+  }
+  return { ...mapGiteaRepoDto(record), refs };
+}
+
+export function mapGiteaRunDto(record: GiteaRunRecord): GiteaRunDto {
+  return {
+    id: record.id,
+    instanceId: record.instanceId,
+    instanceName: record.instanceName,
+    trigger: record.trigger,
+    status: record.status,
+    startedAt: record.startedAt,
+    finishedAt: record.finishedAt,
+    durationMs: record.durationMs,
+    summary: record.summary,
+    error: record.error,
+    stats: parseJsonSafe<GiteaRunStats>(record.statsJson),
+    detail: parseJsonSafe<GiteaRunDetail>(record.detailJson),
+    alertSent: record.alertSent,
+    logPath: record.logPath,
+    logBytes: record.logBytes,
+  };
 }

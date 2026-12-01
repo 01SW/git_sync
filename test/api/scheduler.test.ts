@@ -62,6 +62,51 @@ describe('调度器', () => {
     expect(h.syncService.isActive(item.id)).toBe(false);
   });
 
+
+  it('tick 会将到期的 Gitea 备份实例加入队列', async () => {
+    const credential = h.ctx.stores.credentials.create({
+      name: 'gitea-token',
+      type: 'https_token',
+      username: 'u',
+      secretEnc: 'not-a-real-ciphertext',
+    });
+    const instance = h.ctx.stores.giteaInstances.create({
+      name: 'gitea-due',
+      baseUrl: 'https://gitea.test',
+      tokenCredentialId: credential.id,
+      enabled: true,
+      dailyAt: '03:00',
+      retentionDays: 7,
+      concurrency: 2,
+      includeArchived: true,
+      includeForks: true,
+      includeWikis: false,
+      fetchLfs: false,
+      excludePattern: null,
+      timeoutSeconds: 3600,
+      guardPercent: 20,
+      guardMin: 5,
+      confirmScans: 2,
+      alertEmails: null,
+    });
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    h.ctx.stores.giteaInstances.applyRunResult(instance.id, {
+      lastRunAt: yesterday,
+      status: 'success',
+      message: 'ok',
+      success: true,
+      isAdmin: true,
+      deletionHold: false,
+    });
+
+    await h.ctx.scheduler.tick();
+    await waitFor(() => {
+      const latest = h.ctx.stores.giteaRuns.latestForInstance(instance.id);
+      expect(latest).not.toBeNull();
+      expect(['failed', 'partial', 'success']).toContain(latest!.status);
+    });
+  });
+
   it('tick 清理超过保留期的运行记录', async () => {
     const item = createItem({ enabled: false });
     const run = h.ctx.stores.runs.create({

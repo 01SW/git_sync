@@ -14,6 +14,7 @@ import { SecretBox } from '../../src/server/security/crypto.js';
 import { hashPassword } from '../../src/server/security/password.js';
 import type { AppContext } from '../../src/server/services/context.js';
 import type { Mailer, MailMessage, MailResult } from '../../src/server/services/mailer.js';
+import { createGiteaBackupService, type GiteaBackupService } from '../../src/server/services/giteaBackupService.js';
 import { createScheduler, type Scheduler } from '../../src/server/services/scheduler.js';
 import { createSyncService, type SyncService } from '../../src/server/services/syncService.js';
 import type { SyncEngineResult, TestConnectionResult, ItemDto, SettingsDto } from '../../src/shared/types.js';
@@ -157,6 +158,8 @@ export interface TestHarnessOptions {
   /** Seed the admin password hash before buildApp. */
   adminPassword?: string;
   config?: Partial<AppConfig>;
+  /** Test seam for Gitea API calls (the service uses global fetch otherwise). */
+  giteaFetch?: typeof fetch;
 }
 
 export interface TestHarness {
@@ -166,6 +169,7 @@ export interface TestHarness {
   engine: FakeEngine;
   mailer: FakeMailer;
   syncService: SyncService;
+  giteaService: GiteaBackupService;
   scheduler: Scheduler;
   config: AppConfig;
   dataDir: string;
@@ -200,7 +204,14 @@ export async function createTestHarness(options: TestHarnessOptions = {}): Promi
     engine: engine.engine,
     mailer: mailer.mailer,
   });
-  const scheduler = createScheduler({ config, stores, syncService });
+  const giteaService = createGiteaBackupService({
+    config,
+    stores,
+    secretBox,
+    mailer: mailer.mailer,
+    ...(options.giteaFetch ? { fetchImpl: options.giteaFetch } : {}),
+  });
+  const scheduler = createScheduler({ config, stores, syncService, giteaService });
   const ctx: AppContext = {
     config,
     stores,
@@ -208,6 +219,7 @@ export async function createTestHarness(options: TestHarnessOptions = {}): Promi
     engine: engine.engine,
     mailer: mailer.mailer,
     syncService,
+    giteaService,
     scheduler,
   };
   const app = await buildApp(ctx, { logger: false });
@@ -219,6 +231,7 @@ export async function createTestHarness(options: TestHarnessOptions = {}): Promi
     engine,
     mailer,
     syncService,
+    giteaService,
     scheduler,
     config,
     dataDir,

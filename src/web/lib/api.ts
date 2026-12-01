@@ -15,6 +15,12 @@ import type {
   CredentialType,
   CredentialUpdate,
   GeneratedSshKeyResult,
+  GiteaInstanceDto,
+  GiteaInstanceInput,
+  GiteaRepoDetailDto,
+  GiteaRepoDto,
+  GiteaRunDto,
+  GiteaTestResult,
   ItemDto,
   ItemInput,
   RunDto,
@@ -327,4 +333,183 @@ export function sendTestEmail(to?: string): Promise<{ ok: boolean; message: stri
     method: 'POST',
     body: to && to.trim().length > 0 ? { to: to.trim() } : {},
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Gitea 全盘备份                                                       */
+/* ------------------------------------------------------------------ */
+
+export interface GiteaRepoListResponse {
+  total: number;
+  limit: number;
+  offset: number;
+  repos: GiteaRepoDto[];
+}
+
+export interface GiteaRunListResponse {
+  total: number;
+  limit: number;
+  offset: number;
+  runs: GiteaRunDto[];
+}
+
+export interface GiteaRepoQuery {
+  state?: 'active' | 'trashed' | 'purged' | '';
+  q?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export function listGiteaInstances(): Promise<{ instances: GiteaInstanceDto[] }> {
+  return request<{ instances: GiteaInstanceDto[] }>('/api/gitea/instances');
+}
+
+export function getGiteaInstance(id: number): Promise<{ instance: GiteaInstanceDto }> {
+  return request<{ instance: GiteaInstanceDto }>(`/api/gitea/instances/${id}`);
+}
+
+export function createGiteaInstance(
+  input: GiteaInstanceInput,
+): Promise<{ instance: GiteaInstanceDto }> {
+  return request<{ instance: GiteaInstanceDto }>('/api/gitea/instances', {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export function updateGiteaInstance(
+  id: number,
+  input: GiteaInstanceInput,
+): Promise<{ instance: GiteaInstanceDto }> {
+  return request<{ instance: GiteaInstanceDto }>(`/api/gitea/instances/${id}`, {
+    method: 'PUT',
+    body: input,
+  });
+}
+
+export function toggleGiteaInstance(id: number): Promise<{ instance: GiteaInstanceDto }> {
+  return request<{ instance: GiteaInstanceDto }>(`/api/gitea/instances/${id}/toggle`, {
+    method: 'POST',
+  });
+}
+
+export function deleteGiteaInstance(
+  id: number,
+  purgeData = false,
+): Promise<{ ok: boolean; orphanedTo: string | null }> {
+  return request<{ ok: boolean; orphanedTo: string | null }>(
+    `/api/gitea/instances/${id}${purgeData ? '?purgeData=true' : ''}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function testGiteaInstance(id: number): Promise<GiteaTestResult> {
+  return request<GiteaTestResult>(`/api/gitea/instances/${id}/test`, { method: 'POST' });
+}
+
+export function runGiteaInstance(
+  id: number,
+  options: { forceDeletion?: boolean } = {},
+): Promise<{ queued: boolean; runId: number; message: string }> {
+  return request<{ queued: boolean; runId: number; message: string }>(
+    `/api/gitea/instances/${id}/run`,
+    { method: 'POST', body: options },
+  );
+}
+
+export function resolveGiteaDeletionHold(
+  id: number,
+  action: 'confirm' | 'dismiss',
+): Promise<{ ok: boolean; runId?: number; message: string }> {
+  return request<{ ok: boolean; runId?: number; message: string }>(
+    `/api/gitea/instances/${id}/deletion-hold`,
+    { method: 'POST', body: { action } },
+  );
+}
+
+export function listGiteaRepos(
+  instanceId: number,
+  params: GiteaRepoQuery = {},
+): Promise<GiteaRepoListResponse> {
+  return request<GiteaRepoListResponse>(
+    `/api/gitea/instances/${instanceId}/repos${query({
+      state: params.state,
+      q: params.q,
+      limit: params.limit,
+      offset: params.offset,
+    })}`,
+  );
+}
+
+export function getGiteaRepo(
+  instanceId: number,
+  repoId: number,
+): Promise<{ repo: GiteaRepoDetailDto }> {
+  return request<{ repo: GiteaRepoDetailDto }>(
+    `/api/gitea/instances/${instanceId}/repos/${repoId}`,
+  );
+}
+
+export function listGiteaTrash(
+  instanceId: number,
+  params: { limit?: number; offset?: number } = {},
+): Promise<GiteaRepoListResponse> {
+  return request<GiteaRepoListResponse>(
+    `/api/gitea/instances/${instanceId}/trash${query({
+      limit: params.limit,
+      offset: params.offset,
+    })}`,
+  );
+}
+
+export function restoreGiteaRepo(
+  instanceId: number,
+  repoId: number,
+): Promise<{ ok: boolean; repo: GiteaRepoDto }> {
+  return request<{ ok: boolean; repo: GiteaRepoDto }>(
+    `/api/gitea/instances/${instanceId}/repos/${repoId}/restore`,
+    { method: 'POST' },
+  );
+}
+
+export function purgeGiteaRepo(instanceId: number, repoId: number): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/api/gitea/instances/${instanceId}/repos/${repoId}`, {
+    method: 'DELETE',
+  });
+}
+
+export function listGiteaRuns(
+  instanceId: number,
+  params: { limit?: number; offset?: number } = {},
+): Promise<GiteaRunListResponse> {
+  return request<GiteaRunListResponse>(
+    `/api/gitea/instances/${instanceId}/runs${query({
+      limit: params.limit,
+      offset: params.offset,
+    })}`,
+  );
+}
+
+export function getGiteaRun(id: number): Promise<{ run: GiteaRunDto }> {
+  return request<{ run: GiteaRunDto }>(`/api/gitea/runs/${id}`);
+}
+
+export function giteaRunLogUrl(id: number): string {
+  return `/api/gitea/runs/${id}/log`;
+}
+
+export interface GiteaEventDto {
+  id: number;
+  instanceId: number;
+  repoId: number | null;
+  runId: number | null;
+  kind: string;
+  detailJson: string | null;
+  createdAt: string;
+}
+
+export function listGiteaEvents(instanceId: number, limit = 50): Promise<{ events: GiteaEventDto[] }> {
+  return request<{ events: GiteaEventDto[] }>(
+    `/api/gitea/instances/${instanceId}/events${query({ limit })}`,
+  );
 }

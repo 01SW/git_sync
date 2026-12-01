@@ -1,4 +1,14 @@
-import type { CredentialType, ItemLastStatus, RunStatus, RunTrigger } from '../../shared/types.js';
+import type {
+  CredentialType,
+  GiteaChangeKind,
+  GiteaInstanceLastStatus,
+  GiteaRepoLastStatus,
+  GiteaRepoState,
+  GiteaRunStatus,
+  ItemLastStatus,
+  RunStatus,
+  RunTrigger,
+} from '../../shared/types.js';
 
 /** Database row shapes (camelCased) and store input payloads. */
 
@@ -144,4 +154,219 @@ export interface GeneralSettings {
   maxConcurrentRuns: number;
   runRetentionDays: number;
   gitTimeoutSeconds: number;
+}
+
+/* ------------------------------------------------------------------ */
+/* Gitea full backup                                                   */
+/* ------------------------------------------------------------------ */
+
+export interface GiteaInstanceRecord {
+  id: number;
+  name: string;
+  baseUrl: string;
+  tokenCredentialId: number;
+  enabled: boolean;
+  dailyAt: string;
+  retentionDays: number;
+  concurrency: number;
+  includeArchived: boolean;
+  includeForks: boolean;
+  includeWikis: boolean;
+  fetchLfs: boolean;
+  excludePattern: string | null;
+  timeoutSeconds: number;
+  guardPercent: number;
+  guardMin: number;
+  confirmScans: number;
+  alertEmails: string | null;
+  isAdmin: boolean | null;
+  deletionHold: boolean;
+  lastRunAt: string | null;
+  lastStatus: GiteaInstanceLastStatus;
+  lastMessage: string | null;
+  lastSuccessAt: string | null;
+  lastAlertAt: string | null;
+  consecutiveFailures: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GiteaInstanceInputPayload {
+  name: string;
+  baseUrl: string;
+  tokenCredentialId: number;
+  enabled: boolean;
+  dailyAt: string;
+  retentionDays: number;
+  concurrency: number;
+  includeArchived: boolean;
+  includeForks: boolean;
+  includeWikis: boolean;
+  fetchLfs: boolean;
+  excludePattern: string | null;
+  timeoutSeconds: number;
+  guardPercent: number;
+  guardMin: number;
+  confirmScans: number;
+  alertEmails: string | null;
+}
+
+export interface GiteaInstanceRunResult {
+  lastRunAt: string;
+  status: GiteaInstanceLastStatus;
+  message: string | null;
+  success: boolean;
+  alertAt?: string | null;
+  isAdmin?: boolean | null;
+  deletionHold?: boolean;
+}
+
+export interface GiteaRepoRecord {
+  id: number;
+  instanceId: number;
+  remoteId: number;
+  owner: string;
+  name: string;
+  fullName: string;
+  cloneUrl: string | null;
+  defaultBranch: string | null;
+  isPrivate: boolean;
+  isArchived: boolean;
+  isFork: boolean;
+  isEmpty: boolean;
+  hasWiki: boolean;
+  sizeKb: number;
+  state: GiteaRepoState;
+  refsJson: string | null;
+  refsHash: string | null;
+  headSha: string | null;
+  headBranch: string | null;
+  branchCount: number;
+  tagCount: number;
+  lastCommitAt: string | null;
+  lastCommitSubject: string | null;
+  lastCommitAuthor: string | null;
+  lastCheckedAt: string | null;
+  lastSyncedAt: string | null;
+  lastChangeAt: string | null;
+  lastStatus: GiteaRepoLastStatus;
+  lastError: string | null;
+  missingCount: number;
+  firstMissingAt: string | null;
+  deletedAt: string | null;
+  purgeAfter: string | null;
+  trashPath: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GiteaRepoCreatePayload {
+  instanceId: number;
+  remoteId: number;
+  owner: string;
+  name: string;
+  fullName: string;
+  cloneUrl: string | null;
+  defaultBranch: string | null;
+  isPrivate: boolean;
+  isArchived: boolean;
+  isFork: boolean;
+  isEmpty: boolean;
+  hasWiki: boolean;
+  sizeKb: number;
+  state?: GiteaRepoState;
+}
+
+export interface GiteaRepoMetadataPatch {
+  owner: string;
+  name: string;
+  fullName: string;
+  cloneUrl: string | null;
+  defaultBranch: string | null;
+  isPrivate: boolean;
+  isArchived: boolean;
+  isFork: boolean;
+  isEmpty: boolean;
+  hasWiki: boolean;
+  sizeKb: number;
+}
+
+export interface GiteaRepoSyncPatch {
+  refsJson: string | null;
+  refsHash: string | null;
+  headSha: string | null;
+  headBranch: string | null;
+  branchCount: number;
+  tagCount: number;
+  lastCommitAt: string | null;
+  lastCommitSubject: string | null;
+  lastCommitAuthor: string | null;
+  lastCheckedAt: string;
+  lastSyncedAt: string;
+  lastChangeAt: string | null;
+  lastStatus: GiteaRepoLastStatus;
+  lastError: string | null;
+}
+
+export interface GiteaRepoListQuery {
+  state?: GiteaRepoState;
+  q?: string;
+  limit: number;
+  offset: number;
+}
+
+export interface GiteaRepoCounts {
+  repoCount: number;
+  activeCount: number;
+  trashedCount: number;
+  pendingPurgeCount: number;
+  totalSizeKb: number;
+}
+
+export interface GiteaRunRecord {
+  id: number;
+  instanceId: number;
+  instanceName: string | null;
+  trigger: RunTrigger;
+  status: GiteaRunStatus;
+  startedAt: string;
+  finishedAt: string | null;
+  durationMs: number | null;
+  summary: string;
+  error: string | null;
+  statsJson: string | null;
+  detailJson: string | null;
+  logPath: string | null;
+  logBytes: number | null;
+  alertSent: boolean;
+  createdAt: string;
+}
+
+export interface GiteaRunCreatePayload {
+  instanceId: number;
+  trigger: RunTrigger;
+  startedAt: string;
+}
+
+export interface GiteaRunFinishPayload {
+  status: GiteaRunStatus;
+  finishedAt: string;
+  durationMs: number;
+  summary: string;
+  error: string | null;
+  statsJson: string | null;
+  detailJson: string | null;
+  logPath: string | null;
+  logBytes: number | null;
+  alertSent?: boolean;
+}
+
+export interface GiteaEventRecord {
+  id: number;
+  instanceId: number;
+  repoId: number | null;
+  runId: number | null;
+  kind: GiteaChangeKind;
+  detailJson: string | null;
+  createdAt: string;
 }

@@ -29,7 +29,7 @@ ENV NODE_ENV=production \
     PATH=$PNPM_HOME:$PATH
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git openssh-client ca-certificates tzdata \
+    && apt-get install -y --no-install-recommends git git-lfs openssh-client ca-certificates tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && npm install -g pnpm@12.8.1 \
     && git config --system --add safe.directory '*'

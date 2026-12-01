@@ -7,6 +7,7 @@ import { createGitEngine } from './git/engine.js';
 import { SecretBox } from './security/crypto.js';
 import { hashPassword, verifyPassword } from './security/password.js';
 import { createMailer } from './services/mailer.js';
+import { createGiteaBackupService } from './services/giteaBackupService.js';
 import { createScheduler } from './services/scheduler.js';
 import { createSyncService } from './services/syncService.js';
 import { errorMessage } from './util.js';
@@ -38,9 +39,12 @@ async function main(): Promise<void> {
 
   const interrupted = stores.items.resetInterruptedRuns();
   const orphanRuns = stores.runs.resetInterruptedRuns();
-  if (interrupted > 0 || orphanRuns > 0) {
+  const giteaInterrupted = stores.giteaInstances.resetInterruptedRuns();
+  const giteaRuns = stores.giteaRuns.resetInterruptedRuns();
+  if (interrupted > 0 || orphanRuns > 0 || giteaInterrupted > 0 || giteaRuns > 0) {
     console.log(
-      `[init] 服务重启恢复：${interrupted} 个同步项状态、${orphanRuns} 条运行记录已标记为失败`,
+      `[init] 服务重启恢复：${interrupted} 个同步项状态、${orphanRuns} 条运行记录、` +
+        `${giteaInterrupted} 个 Gitea 备份实例、${giteaRuns} 条 Gitea 备份运行已标记为失败`,
     );
   }
 
@@ -54,17 +58,34 @@ async function main(): Promise<void> {
     mailer,
     logger: { error: (message) => console.error(message) },
   });
+  const giteaService = createGiteaBackupService({
+    config,
+    stores,
+    secretBox,
+    mailer,
+    logger: { error: (message) => console.error(message), info: (message) => console.log(message) },
+  });
   const scheduler = createScheduler({
     config,
     stores,
     syncService,
+    giteaService,
     logger: {
       error: (message) => console.error(message),
       info: (message) => console.log(message),
     },
   });
 
-  const app = await buildApp({ config, stores, secretBox, engine, mailer, syncService, scheduler });
+  const app = await buildApp({
+    config,
+    stores,
+    secretBox,
+    engine,
+    mailer,
+    syncService,
+    giteaService,
+    scheduler,
+  });
 
   let shuttingDown = false;
   async function shutdown(reason: string, exitCode = 0): Promise<void> {
@@ -78,7 +99,8 @@ async function main(): Promise<void> {
     }
     try {
       const idle = await syncService.waitForIdle(SHUTDOWN_TIMEOUT_MS);
-      if (!idle) console.warn('[shutdown] 仍有同步任务未结束，超时退出');
+      const giteaIdle = await giteaService.waitForIdle(SHUTDOWN_TIMEOUT_MS);
+      if (!idle || !giteaIdle) console.warn('[shutdown] 仍有备份/同步任务未结束，超时退出');
     } catch (err) {
       console.error(`[shutdown] 等待同步任务结束失败：${errorMessage(err)}`);
     }

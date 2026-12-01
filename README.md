@@ -11,6 +11,9 @@
 - **同步模式**：源 → 目标。目标没有的分支自动创建；目标落后则快进推送；目标与源分叉时自动
   生成合并提交再推送；合并冲突时安全中止（不改动双方仓库）并告警。
 - **备份模式**：不填目标地址即把源仓库完整镜像（所有分支、标签）到本地数据目录，可随时克隆恢复。
+- **Gitea 全盘备份（独立功能）**：每天定时枚举 Gitea 实例的全部仓库，按 repo id 识别新增 / 重命名 / 转移，
+  用 refs 快照判断变化并增量镜像；云端删除的仓库先移入回收站，保留 N 天（默认 7）后才彻底删除。
+  带管理员校验、连续确认、批量消失安全阀；与「同步项」完全独立，同一个仓库可以被两边各自备份。
 - **所有分支与标签**：默认同步源仓库的全部分支（新增分支也会在下一轮自动同步），也可用
   `main,dev,release/*` 精确指定；源标签同步到目标。
 - **凭据管理**：SSH 私钥（粘贴或**在 Web 内直接生成** ed25519/RSA 密钥对，复制公钥到远端 Deploy Keys）
@@ -123,7 +126,7 @@ ADMIN_PASSWORD=your-password DATA_DIR=./data pnpm start   # 访问 http://127.0.
 | `SCHEDULER_TICK_MS` | `5000` | 调度扫描间隔（毫秒） |
 | `GIT_SYNC_SSH_EXTRA_OPTIONS` | 空 | 追加到引擎 ssh 命令的额外参数（空格分隔），如 `-F /dev/null` 或 `-o ProxyJump=...` |
 | `LOG_LEVEL` | `info` | 日志级别 |
-| `TZ` | `Asia/Shanghai` | 时区（邮件与界面时间展示） |
+| `TZ` | `Asia/Shanghai` | 时区（邮件、界面时间与 Gitea 每日调度） |
 
 ## 使用指南
 
@@ -146,6 +149,11 @@ ADMIN_PASSWORD=your-password DATA_DIR=./data pnpm start   # 访问 http://127.0.
 4. **查看运行**：仪表盘每 10 秒刷新；点开同步项查看运行记录、分支动作与完整 git 日志。
 5. **配置邮件告警**：`设置` → 填写 SMTP（host/port/加密/账号/密码/发件人）、默认告警邮箱、冷却分钟，
    点击「发送测试邮件」验证。同步项自己的告警邮箱优先于全局默认。
+6. **（可选）Gitea 全盘备份**：`Gitea 备份` → `新建备份实例`，填写实例地址和 **HTTPS Token 凭据**
+   （建议管理员只读 Token），设置每天运行时间、回收站保留天数与并发；保存后可「测试连接」。
+   首次「立即备份」会把全部仓库镜像到 `DATA_DIR/gitea/<id>/repos/<repoId>/mirror.git`；
+   云端删除的仓库先进入 `trash/`，到期后自动清理，也可在「回收站」页手动恢复/彻底删除。
+   > 该功能只备份代码、历史、分支、标签（可选 Wiki/LFS）；Issues/PR/用户/附件等元数据请使用 `gitea dump`。
 
 ### 同步行为说明
 
@@ -170,14 +178,22 @@ ADMIN_PASSWORD=your-password DATA_DIR=./data pnpm start   # 访问 http://127.0.
 
 ```
 $DATA_DIR/
-├── app.db                  # SQLite（同步项、运行记录、设置、会话）
+├── app.db                  # SQLite（同步项、Gitea 备份、运行记录、设置、会话）
 ├── app.db-wal / -shm       # SQLite WAL 文件（运行中正常存在）
 ├── secret.key              # 自动生成的凭据加密密钥（0600；设置 GIT_SYNC_SECRET 时不再生成）
 ├── repos/                  # 每个同步项一个目录，目录名为 items.id
 │   ├── known_hosts         # SSH 主机指纹（accept-new，共享）
 │   ├── <id>/work/          # sync 模式：工作仓库（含 source/target remote 与历史）
 │   └── <id>/mirror.git/    # backup 模式：裸镜像仓库（可直接 git clone 恢复）
-└── tmp/                    # 「测试连接」临时目录（调用结束清理）
+├── gitea/                  # Gitea 全盘备份（与同步项独立）
+│   ├── <instanceId>/
+│   │   ├── repos/<repoId>/             # mirror.git + meta.json（可选 wiki.git）
+│   │   ├── trash/<repoId>-<ts>/        # 云端已删除，保留期内可恢复
+│   │   ├── logs/<runId>.log            # 每次运行的完整日志
+│   │   ├── by-name/<owner>/<repo>.git  # 人类可读的符号链接索引
+│   │   └── manifest.json               # id ↔ full_name ↔ 路径 清单
+│   └── _orphaned/          # 删除实例但保留数据时的归档目录
+└── tmp/                    # 「测试连接」/ 探测临时目录（调用结束清理）
 ```
 
 更完整的逐文件说明、权限、容器内路径映射与磁盘占用估算见 **[docs/LAYOUT.md](docs/LAYOUT.md)**。
@@ -210,6 +226,7 @@ $DATA_DIR/
 | `pnpm e2e` | 端到端验证：真实 git 仓库同步/合并/冲突/邮件 + HTTP API（需先 `pnpm build`） |
 | `pnpm demo:seed` | 向已启动的服务写入演示数据（真实 git 仓库 + 成功/失败/冲突/备份四类同步项），便于界面走查 |
 | `pnpm test:real` | 真实环境测试：Docker 启动两个独立 Gitea 实例 + 本地 SMTP，覆盖 HTTPS Token / SSH 密钥 / 全分支 / 合并 / 冲突 / 备份 / 邮件告警（需 Docker） |
+| `pnpm test` 中的 `test/gitea/` | Gitea 全盘备份：API 客户端、对账、镜像、回收站、安全阀与真实 smart-HTTP Git 端到端测试 |
 
 ## 目录结构
 
@@ -244,6 +261,10 @@ data/              本地开发默认数据目录，不入库（可用 DATA_DIR 
 - **收不到告警邮件**：先点「发送测试邮件」；确认 SMTP 端口/加密方式（465 SSL、587 STARTTLS）、
   发件人是否被允许；检查告警邮箱是否为空（空则回落全局默认）。
 - **服务重启后任务立即执行**：属于预期行为（错过的调度立即补跑）。
+- **Gitea 全盘备份提示「非管理员 Token」**：Token 对应用户不是管理员时只能看到可访问仓库，且不会自动删除；
+  如需备份全部私有仓库，请用管理员账号创建一个只读 Token。
+- **Gitea 备份占多少磁盘**：约等于实例所有仓库 git 体积之和；回收站保留期内被删仓库会额外占用。
+  建议预留 1.5–2 倍空间，并定期把 `DATA_DIR/gitea` 再备份到异地。
 - **Docker 启动失败提示端口被占用**：修改 `.env` 的 `PORT`（如 `PORT=8090`）后
   `docker compose up -d`，访问对应新端口即可；容器内部端口固定为 8080。
 - **升级后数据是否兼容**：镜像升级只替换代码，`/data` 卷保留；数据库 schema 会在启动时自动迁移，

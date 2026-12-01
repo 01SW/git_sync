@@ -18,6 +18,7 @@ import {
   IconMenu,
   IconRefresh,
   IconRuns,
+  IconServer,
   IconSettings,
 } from './Icons';
 
@@ -34,6 +35,12 @@ const NAV_ITEMS: NavItem[] = [
     label: '仪表盘',
     icon: IconDashboard,
     match: (pathname) => pathname === '/' || pathname.startsWith('/items'),
+  },
+  {
+    to: '/gitea',
+    label: 'Gitea 备份',
+    icon: IconServer,
+    match: (pathname) => pathname === '/gitea' || pathname.startsWith('/gitea/'),
   },
   {
     to: '/runs',
@@ -58,6 +65,14 @@ const NAV_ITEMS: NavItem[] = [
 function pageMeta(pathname: string): { title: string; subtitle: string } {
   if (pathname === '/') return { title: '仪表盘', subtitle: '同步项状态与运行概览' };
   if (pathname === '/runs') return { title: '运行记录', subtitle: '所有同步任务的执行历史' };
+  if (pathname === '/gitea') return { title: 'Gitea 备份', subtitle: 'Gitea 全盘仓库镜像与回收站' };
+  if (pathname === '/gitea/new') return { title: '新建 Gitea 备份', subtitle: '配置实例、令牌与每日调度' };
+  if (/^\/gitea\/\d+\/edit$/.test(pathname)) {
+    return { title: '编辑 Gitea 备份', subtitle: '修改实例配置与删除策略' };
+  }
+  if (/^\/gitea\/\d+$/.test(pathname)) {
+    return { title: 'Gitea 备份详情', subtitle: '仓库、回收站与运行记录' };
+  }
   if (pathname === '/credentials') {
     return { title: '凭据管理', subtitle: '仓库认证所用的 SSH 密钥与 HTTPS 令牌' };
   }

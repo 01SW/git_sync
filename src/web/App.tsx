@@ -12,6 +12,9 @@ import { Spinner } from './components/Spinner';
 import { useToast } from './components/Toast';
 import { CredentialsPage } from './pages/Credentials';
 import { DashboardPage } from './pages/Dashboard';
+import { GiteaBackupDetailPage } from './pages/GiteaBackupDetail';
+import { GiteaBackupFormPage } from './pages/GiteaBackupForm';
+import { GiteaBackupListPage } from './pages/GiteaBackupList';
 import { ItemDetailPage } from './pages/ItemDetail';
 import { ItemFormPage } from './pages/ItemForm';
 import { LoginPage } from './pages/Login';
@@ -255,6 +258,10 @@ function AppContent() {
           <Route path="items/new" element={<ItemFormPage />} />
           <Route path="items/:id" element={<ItemDetailPage />} />
           <Route path="items/:id/edit" element={<ItemFormPage />} />
+          <Route path="gitea" element={<GiteaBackupListPage />} />
+          <Route path="gitea/new" element={<GiteaBackupFormPage />} />
+          <Route path="gitea/:id" element={<GiteaBackupDetailPage />} />
+          <Route path="gitea/:id/edit" element={<GiteaBackupFormPage />} />
           <Route path="runs" element={<RunsPage />} />
           <Route path="credentials" element={<CredentialsPage />} />
           <Route path="settings" element={<SettingsPage />} />

@@ -120,6 +120,36 @@ $DATA_DIR/
 - **临时目录**：`tmp/` 仅用于「测试连接」，结束后清理；`tmp/known_hosts` 可能保留。
 - 旧版本曾创建 `ssh/`、`keys/` 空目录，现已移除；若从旧数据目录迁移请忽略或删除这两个空目录。
 
+### 3.1 Gitea 全盘备份目录
+
+`Gitea 备份` 功能与同步项完全独立，数据放在 `DATA_DIR/gitea/`：
+
+```
+$DATA_DIR/gitea/
+├── <instanceId>/
+│   ├── repos/
+│   │   └── <repoId>/                 # Gitea repository.id，重命名/转移不变
+│   │       ├── mirror.git/           # 裸镜像（所有分支/标签；可直接 git clone）
+│   │       ├── wiki.git/             # 可选：Wiki 也是独立 git 仓库
+│   │       └── meta.json             # 该仓库的 name/full_name/HEAD 快照
+│   ├── trash/
+│   │   └── <repoId>-<UTC时间戳>/     # 云端删除的仓库，保留期内可恢复
+│   ├── logs/
+│   │   └── <runId>.log               # 每次运行的完整日志（DB 内只存截断版本）
+│   ├── by-name/
+│   │   └── <owner>/<repo>.git -> ../../repos/<repoId>/mirror.git
+│   ├── manifest.json                 # id ↔ full_name ↔ 路径 ↔ HEAD 清单
+│   └── known_hosts                   # 仅 SSH 场景
+└── _orphaned/
+    └── <instanceId>-<UTC时间戳>/     # 删除实例配置但保留数据时的归档
+```
+
+- 恢复单个仓库：`git clone $DATA_DIR/gitea/<instanceId>/repos/<repoId>/mirror.git restored`。
+- 即使 `app.db` 丢失，也可以按 `manifest.json` / `meta.json` 逐个克隆；`by-name` 只是方便人查找的
+  符号链接，不是权威数据。
+- 回收站条目到期后由每日维护任务删除；`retention_days=0` 表示永不自动清理。
+- 删除实例时默认把整个实例目录移动到 `_orphaned/`，勾选「彻底删除」才会 `rm -rf`。
+
 ## 4. 容器内路径与持久化
 
 | 容器内路径 | 内容 | 是否持久化 |
@@ -169,6 +199,8 @@ docker compose start
 - **运行记录**：默认保留 `runRetentionDays`（30 天），调度器每天清理；单条日志上限约 200KB。
 - **本地仓库**：sync 模式保留完整 git 历史（带合并提交）；backup 模式保留镜像，体积约等于源仓库。
   同步项删除后目录立即删除，不会自动回收其他历史数据。
+- **Gitea 全盘备份**：`DATA_DIR/gitea` 体积约等于实例所有仓库 git 体积之和；回收站保留期内
+  被删仓库会额外占用，建议预留 1.5–2 倍空间。运行记录默认同样保留 30 天，日志文件按运行清理。
 - **SQLite**：WAL 会随运行增长，正常 checkpoint 后回落；长期运行可定期备份并观察 `app.db` 大小。
 - **估算**：磁盘 ≈ 所有同步项源仓库大小之和（backup 模式）或源仓库 + 必要合并对象（sync 模式），
   再加上数据库（同步项数量 × 运行记录，注意 30 天保留策略）。
@@ -178,4 +210,5 @@ docker compose start
 - `secret.key` 权限 `0600`；数据库文件为普通 `0644`，目录由运行用户持有。
 - 凭据（SSH 私钥 / HTTPS token / SMTP 密码）只以 AES-256-GCM 密文存于 `app.db`，不会写到仓库目录。
 - SSH 私钥在每次运行时临时写入系统临时目录（`0600`），运行结束立即删除；`known_hosts` 持久化在数据目录。
-- Docker 镜像内安装 `git` + `openssh-client`（SSH 密钥生成/校验依赖 `ssh-keygen`）。
+- Docker 镜像内安装 `git` + `openssh-client`（SSH 密钥生成/校验依赖 `ssh-keygen`）；如启用 LFS 备份，
+  还需安装 `git-lfs`（镜像已包含）。

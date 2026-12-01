@@ -3281,3 +3281,350 @@ button:disabled {
     max-height: calc(100vh - 200px);
   }
 }
+
+/* ==========================================================================
+   Gitea 全盘备份
+   ========================================================================== */
+
+.page-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 0;
+}
+
+.page-title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.page-subtitle {
+  margin-top: 6px;
+  max-width: 760px;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.gitea-url {
+  display: block;
+  margin-top: 5px;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.gitea-count {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.gitea-count strong {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.detail-url {
+  display: block;
+  margin-top: 8px;
+  max-width: 640px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.gitea-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 20px;
+  overflow-x: auto;
+}
+
+.gitea-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 12px 11px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.gitea-tab:hover {
+  color: var(--text);
+}
+
+.gitea-tab.is-active {
+  border-bottom-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.gitea-tab-count {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.gitea-tab.is-active .gitea-tab-count {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+
+.gitea-alert-banner {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+  margin: 16px 20px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+}
+
+.gitea-alert-icon {
+  color: var(--warning-text);
+}
+
+.gitea-alert-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--warning-text);
+  font-size: 13px;
+}
+
+.gitea-alert-body strong {
+  font-size: 13.5px;
+}
+
+.gitea-alert-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.gitea-search {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.input-sm {
+  height: 34px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.credential-picker {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.credential-picker .select {
+  flex: 1;
+}
+
+.advanced-box {
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.advanced-box > summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  font-weight: 600;
+  user-select: none;
+}
+
+.advanced-box > summary:hover {
+  color: var(--text);
+}
+
+.advanced-hint {
+  margin: 10px 0 14px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.danger-zone {
+  border-color: var(--danger-border);
+}
+
+.danger-zone-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.danger-zone-body:first-of-type {
+  border-top: 0;
+}
+
+.danger-zone-body strong {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--text);
+  font-size: 13.5px;
+}
+
+.danger-zone-body p {
+  font-size: 12.5px;
+}
+
+.inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--primary);
+  font-size: 13px;
+}
+
+.text-danger {
+  color: var(--danger-text) !important;
+}
+
+.text-warning {
+  color: var(--warning-text) !important;
+}
+
+.code-inline {
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.test-result-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.test-result-detail {
+  display: block;
+  margin-top: 5px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.gitea-run-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.gitea-run-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gitea-run-stats span {
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.gitea-run-stats span.is-danger {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.gitea-run-section h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.gitea-error-list,
+.gitea-change-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 280px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-subtle);
+}
+
+.gitea-error-list li,
+.gitea-change-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.gitea-error-list li strong,
+.gitea-change-list li > span:first-of-type {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.gitea-error-list li span {
+  word-break: break-word;
+}
+
+@media (max-width: 900px) {
+  .gitea-alert-banner {
+    grid-template-columns: auto 1fr;
+  }
+
+  .gitea-alert-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .page-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .danger-zone-body {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

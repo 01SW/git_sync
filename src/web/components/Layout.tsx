@@ -7,6 +7,7 @@ import { useDocumentTitle } from '../hooks';
 import { AppUiProvider } from '../hooks';
 import type { AppUiValue } from '../hooks';
 import { cn, formatVersion } from '../utils';
+import { ThemeToggle } from './ThemeToggle';
 import { useToast } from './Toast';
 import {
   IconAlert,
@@ -217,6 +218,7 @@ export function Layout() {
               <h1 className="topbar-title">{meta.title}</h1>
               {meta.subtitle ? <p className="topbar-subtitle">{meta.subtitle}</p> : null}
             </div>
+            <ThemeToggle />
             <button
               type="button"
               className="btn btn-secondary btn-sm topbar-refresh"

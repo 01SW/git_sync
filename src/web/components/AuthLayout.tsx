@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useAuth } from '../auth';
 import { formatVersion } from '../utils';
 import { IconCheck, IconGitBranch, IconLock, IconRuns, IconShield } from './Icons';
+import { ThemeToggle } from './ThemeToggle';
 
 const FEATURES: ReadonlyArray<{ icon: ReactNode; text: string }> = [
   { icon: <IconRuns size={15} />, text: '定时同步与本地镜像备份，一处统一管理' },
@@ -55,6 +56,9 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       </aside>
 
       <main className="auth-main">
+        <div className="auth-theme-toggle">
+          <ThemeToggle />
+        </div>
         <div className="auth-mobile-brand">
           <span className="brand-logo">
             <IconGitBranch size={18} />
